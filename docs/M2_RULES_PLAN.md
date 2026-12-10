@@ -46,7 +46,8 @@ text → runtime cache → parser (sure + valid?) ─► done            (~1 ms)
 - `RUN_LLM=1 npm test`: also calls the LLM (needs the key).
 - Current parser score (no LLM):
   - gold + paraphrases: **28 solved, 1 unsure (→ LLM), 0 wrong**;
-  - feature coverage set: **64 solved, 3 unsure (→ LLM), 0 wrong** (67 texts).
+  - feature coverage set: **72 solved, 3 unsure (→ LLM), 0 wrong** (75 texts);
+  - teammates' corpora (`test/fixtures/rule_corpus.json` + Member 3's `test/facts-rule-sentences.cases.ts`): **573 solved, 296 unsure (→ LLM), 0 wrong** (869 texts).
 - Deliberately unsure: "in the 30 minutes before this one" with no "including / not counting this one" when both `f.out_sum_30m` and `f.out_sum_30m_inc` exist. The parser never guesses inclusion.
 
 ## Improving it

@@ -33,7 +33,12 @@ const STOP_RE =
   /\b(and )?(then )?(don't|do not|does not|doesn't|never|no need to) (check|evaluate|look at) any (further|more|other|later) rules?\b|\b(and )?check no (further|more) rules\b/g;
 const CONTINUE_RE = /\b(and )?(then )?(keep|keeps|continue|continues|carry on) (checking|evaluating)( the rest( of the rules)?| the other rules| the remaining rules)?\b/g;
 const CONNECTOR_RE =
-  /\b(once|when|if|as soon as) (that|this|it|the rule) (matches|has matched|applies)\b|\bin that case\b|\bwhen that happens\b/g;
+  /\b(once|when|if|as soon as) (that|this|it|the rule) (matches|has matched|applies)\b|\bin that case\b|\bwhen that happens\b|\bafter that\b|\b(when|if|once) (both|all|all two|all three|all four|all five|all of them|all of these|they all|they both) (of them )?(hold|holds|are true|apply|match|come together)\b(?!\s*:)/g;
+
+/** "hold"/"holds" with no object is the condition verb ("when all of these hold:"), never a decision. */
+function isDecision(m: RegExpMatchArray): boolean {
+  return m[2] !== undefined || !/^hold/.test(m[1]!);
+}
 
 const LEADING_RE =
   /^(and |then |so |also )*((do (this|that|so|it) |this applies |it applies |apply this )?(if|when|whenever|in case|provided( that)?|where|only if))\b\s*/;
@@ -52,7 +57,7 @@ function decisionOf(word: string): RuleDecision {
 /** Returns the outcome and the condition text, or a list of problems. */
 export function extractOutcome(text: string): OutcomeResult | { problems: string[] } {
   const problems: string[] = [];
-  const decisions = [...text.matchAll(DECISION_RE)];
+  const decisions = [...text.matchAll(DECISION_RE)].filter(isDecision);
   if (decisions.length !== 1) problems.push(`expected 1 decision, found ${decisions.length}`);
 
   const reasonHits = REASONS.filter(([re]) => countMatches(re, text) > 0);
@@ -70,13 +75,21 @@ export function extractOutcome(text: string): OutcomeResult | { problems: string
   const freeze = freezeCount === 1;
   if (freeze && decision !== 'DECLINE') return { problems: ['freeze on non-DECLINE'] };
 
-  const cut = [DECISION_RE, ...REASONS.map(([re]) => re), FREEZE_RE, STOP_RE, CONTINUE_RE, CONNECTOR_RE]
-    .reduce((s, re) => s.replace(re, CUT), text);
+  // Connectors first ("if both hold" must go before "hold" is looked at), then the decision
+  // (only real ones), then the fixed outcome words.
+  const noConnectors = text.replace(CONNECTOR_RE, CUT);
+  const noDecision = noConnectors.replace(DECISION_RE, (...m) => (isDecision(m as RegExpMatchArray) ? CUT : m[0]));
+  const cut = [...REASONS.map(([re]) => re), FREEZE_RE, STOP_RE, CONTINUE_RE]
+    .reduce((s, re) => s.replace(re, CUT), noDecision);
   const condition = pickCondition(cut);
   if (condition === null) return { problems: ['could not isolate the condition'] };
 
   return { decision, reason: reasonHits[0]![1], freeze, stop: stopCount === 1, condition };
 }
+
+/** A list header left alone when the outcome sat between it and its list ("Three things together mean we hold it ...: A, B, and C"). */
+const SPLIT_HEADER_RE =
+  /^((?:two|three|four|five|six|\d+) things|all of these|any one of these)(?: together)?(?: means?(?: that)?(?: we)?)?$/;
 
 /** After cutting the outcome out, exactly one meaningful segment must remain. */
 function pickCondition(cut: string): string | null {
@@ -84,7 +97,9 @@ function pickCondition(cut: string): string | null {
     .split('|')
     .map((s) => cleanSegment(s))
     .filter((s) => s.length > 0);
-  return segments.length === 1 ? segments[0]! : null;
+  if (segments.length === 1) return segments[0]!;
+  const header = segments.length === 2 ? SPLIT_HEADER_RE.exec(segments[0]!) : null;
+  return header ? `${header[1]}: ${segments[1]}` : null;
 }
 
 function cleanSegment(s: string): string {
