@@ -95,6 +95,40 @@ Spec: PS 10.1–10.5, PS 8.2.
 - [ ] `explanation` on every money event (`explain.ts`).
 - [ ] `test/replay.ts`: replay `test/fixtures/night0.json` against a URL and diff every graded field. Then write extra test nights (frozen account, insufficient funds, HOLD capacity, verdicts, duplicates, late events).
 
+### 4.1 Working in parallel
+
+**Everyone starts now. Nobody waits for anyone.** Every module has fixed function signatures, so you write
+and unit-test your part against fakes.
+
+| Member | How to test without the others |
+|---|---|
+| **1, Gateway** | Fake events into `validateEvent` / `submit`. Pass a fake `run()` that returns `ACK`, so ordering, duplicates and timeouts are testable with no engine. |
+| **2, Rules** | Compiler: English text in, expected JSON out (the three Night 0 rules are in RL 1.7). Evaluator: hand-written condition + a fake `lookup` returning fixed values. |
+| **3, Facts** | A small fake `BankState` with a hand-made `history` array, then e.g. `computeFeature('f.failed_logins_45m', event, bank)` and check the number. |
+| **4, Engine** | Ledger logic (balances, holds, capacity, freeze, verdicts) with a fake `runRules` result. Write the replay script now and run it against the stub server. |
+
+**Where it becomes sequential: integration only.**
+
+```
+Member 3 (facts) ──┐
+                   ├──► Member 4 (ledger uses facts + rules) ──► Night 0 end-to-end
+Member 2 (rules) ──┘                                                ▲
+Member 1 (gateway: ordering, validation) ───────────────────────────┘
+```
+
+- Night 0 passes end-to-end only when all four parts work (target ~8:30 PM).
+- Member 4 is last in the chain: the real pipeline needs `runRules` (M2) and `createFactLookup` (M3).
+  Until then, test against fakes and build the replay script.
+- Member 2 is the biggest risk (the parser). Whoever finishes early helps there, e.g. writing test
+  sentences, but in their **own** test file, not in `src/rules/`.
+
+**Rules for staying parallel:**
+1. **Merge small and often.** Push working pieces to your branch; the leader merges into `main` about every
+   45 min. Then `git pull origin main` so you run against the others' latest real code.
+2. **Don't wait. Fake it.** If a function you call is still a stub, hard-code a value in your test and move on.
+3. **Integration checkpoint ~8:00–8:30 PM:** merge everything, run
+   `npm run replay -- test/fixtures/night0.json`, fix whatever does not match.
+
 ---
 
 ## 5. Open questions (decide together, write the answer here)
