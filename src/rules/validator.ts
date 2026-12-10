@@ -116,6 +116,15 @@ function collect(c: Condition, facts: string[], values: unknown[]): void {
  * Every number and quoted value in the text must be used by the rule, and every number /
  * string value in the rule must come from the text. Returns problems; empty means consistent.
  */
+const NOT_MARKER = /\bit(?: is|'s|’s) not (?:the case|true) that\b/;
+
+function hasNot(c: Condition): boolean {
+  if ('not' in c) return true;
+  if ('all' in c) return c.all.some(hasNot);
+  if ('any' in c) return c.any.some(hasNot);
+  return false;
+}
+
 export function crossCheck(text: string, rule: CompiledRule): string[] {
   const facts: string[] = [];
   const values: unknown[] = [];
@@ -141,6 +150,10 @@ export function crossCheck(text: string, rule: CompiledRule): string[] {
   const stringValues = values.filter((v): v is string => typeof v === 'string');
   quoted.forEach((q) => !stringValues.includes(q) && problems.push(`quoted "${q}" not used`));
   stringValues.forEach((s) => !quoted.includes(s) && !isEnumLike(s) && problems.push(`string "${s}" not in text`));
+
+  // A NOT group needs the RL 1.7 marker. "is none of" is not_in: on a missing value not_in is false
+  // but not(in) is true, so the two are NOT interchangeable.
+  if (hasNot(rule.when) && !NOT_MARKER.test(text.toLowerCase())) problems.push('not-group without "it is not the case that"');
   return problems;
 }
 

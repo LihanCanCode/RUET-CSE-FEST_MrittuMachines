@@ -17,56 +17,144 @@ try {
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELS = (process.env.GEMINI_MODELS ?? 'gemini-2.5-flash,gemini-3.5-flash')
   .split(',').map((m) => m.trim()).filter(Boolean);
+/** Whole LLM step, all attempts included (keeps the 8 s request budget). */
 const TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS ?? 5500);
+/** No answer after this long: start one more slot in parallel (hedged request). */
+const HEDGE_MS = Number(process.env.LLM_HEDGE_MS ?? 2500);
+/** Rest for a rate-limited slot when Google does not say how long. */
+const DEFAULT_COOLDOWN_MS = 30_000;
+/** Rest for a slot whose key is rejected (invalid, disabled, no access to the model). */
+const BAD_KEY_COOLDOWN_MS = 10 * 60_000;
+
+/**
+ * Keys: GEMINI_API_KEYS (comma-separated, one per teammate project) and/or GEMINI_API_KEY.
+ * Free-tier limits are per project and model, so every key x model pair is its own quota "slot".
+ */
+function loadKeys(): string[] {
+  const list = (process.env.GEMINI_API_KEYS ?? '').split(',');
+  list.push(process.env.GEMINI_API_KEY ?? '');
+  return [...new Set(list.map((k) => k.trim()).filter(Boolean))];
+}
+
+interface Slot {
+  key: string;
+  model: string;
+  /** Epoch ms until which this slot is resting (rate-limited or rejected). */
+  coolUntil: number;
+}
+
+const KEYS = loadKeys();
+/** Model-major: every key of the first model, then every key of the next model. */
+const SLOTS: Slot[] = MODELS.flatMap((model) => KEYS.map((key) => ({ key, model, coolUntil: 0 })));
+let turn = 0;
 
 export function llmAvailable(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY);
+  return SLOTS.length > 0;
+}
+
+/** Try order for one request: first model first, starting key rotates per request; resting slots last. */
+function slotOrder(now: number): Slot[] {
+  const start = turn++ % KEYS.length;
+  const ordered = MODELS.flatMap((_, m) =>
+    KEYS.map((_, k) => SLOTS[m * KEYS.length + ((k + start) % KEYS.length)]!));
+  const ready = ordered.filter((s) => s.coolUntil <= now);
+  return ready.length > 0 ? ready : [...ordered].sort((a, b) => a.coolUntil - b.coolUntil);
 }
 
 /**
- * Translate one rule text. All models are asked IN PARALLEL (hedging against slow or overloaded
- * models); the first answer that `accept` approves wins. Null on failure / timeout.
+ * Translate one rule text. One slot at a time: a failed slot (429, error, unacceptable answer) moves
+ * on to the next slot at once; a slot still silent after HEDGE_MS gets a second slot racing it.
+ * First answer that `accept` approves wins. Null when every slot failed or TIMEOUT_MS passed.
  */
 export async function llmTranslate(
   text: string,
   hint: string | undefined,
   accept: (raw: unknown) => boolean,
 ): Promise<unknown | null> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key || MODELS.length === 0) return null;
+  if (SLOTS.length === 0) return null;
   const prompt = buildUserPrompt(text, hint);
+  const deadline = Date.now() + TIMEOUT_MS;
+  const queue = slotOrder(Date.now());
+  const abort = new AbortController();
 
-  const attempts = MODELS.map(async (model) => {
-    const raw = await callModel(model, key, prompt, TIMEOUT_MS);
-    if (raw === null || !accept(raw)) throw new Error(`${model}: no acceptable answer`);
-    return raw;
+  return new Promise((resolve) => {
+    let next = 0;
+    let running = 0;
+    let done = false;
+    let hedge: ReturnType<typeof setTimeout> | undefined;
+    let stop: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (value: unknown | null): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedge);
+      clearTimeout(stop);
+      abort.abort();
+      resolve(value);
+    };
+    const launch = (): void => {
+      if (done) return;
+      clearTimeout(hedge);
+      if (next >= queue.length) {
+        if (running === 0) finish(null);
+        return;
+      }
+      const slot = queue[next++]!;
+      running++;
+      hedge = setTimeout(launch, HEDGE_MS);
+      void callSlot(slot, prompt, deadline, abort.signal).then((raw) => {
+        running--;
+        if (raw !== null && accept(raw)) finish(raw);
+        else launch();
+      });
+    };
+    stop = setTimeout(() => finish(null), TIMEOUT_MS);
+    launch();
   });
-  try {
-    return await Promise.any(attempts);
-  } catch {
-    return null;
-  }
 }
 
-async function callModel(model: string, key: string, prompt: string, timeoutMs: number): Promise<unknown | null> {
+/** One request to one key x model. Marks the slot as resting on 429 / rejected key. Never throws. */
+async function callSlot(slot: Slot, prompt: string, deadline: number, cancel: AbortSignal): Promise<unknown | null> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return null;
   try {
-    const res = await fetch(`${API_BASE}/${model}:generateContent`, {
+    const res = await fetch(`${API_BASE}/${slot.model}:generateContent`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': slot.key },
+      signal: AbortSignal.any([cancel, AbortSignal.timeout(remaining)]),
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', ...thinkingConfig(model) },
+        generationConfig: { temperature: 0, responseMimeType: 'application/json', ...thinkingConfig(slot.model) },
       }),
     });
+    if (res.status === 429) {
+      slot.coolUntil = Date.now() + (await retryDelayMs(res));
+      return null;
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+      slot.coolUntil = Date.now() + BAD_KEY_COOLDOWN_MS;
+      return null;
+    }
     if (!res.ok) return null;
     const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const parts = data.candidates?.[0]?.content?.parts ?? [];
     const out = parts.map((p) => p.text ?? '').join('').trim();
     return out ? (JSON.parse(out) as unknown) : null;
   } catch {
-    return null;
+    return null; // timeout, cancelled by a faster slot, network error, or non-JSON answer
+  }
+}
+
+/** "retryDelay": "17s" from a 429 body; DEFAULT_COOLDOWN_MS when absent. */
+async function retryDelayMs(res: Response): Promise<number> {
+  try {
+    const body = (await res.json()) as { error?: { details?: { retryDelay?: string }[] } };
+    const delay = body.error?.details?.find((d) => d.retryDelay)?.retryDelay;
+    const seconds = delay ? Number.parseFloat(delay) : NaN;
+    return Number.isFinite(seconds) ? Math.ceil(seconds * 1000) : DEFAULT_COOLDOWN_MS;
+  } catch {
+    return DEFAULT_COOLDOWN_MS;
   }
 }
 
