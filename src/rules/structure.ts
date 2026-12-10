@@ -58,10 +58,11 @@ export class StructureParser {
     const anyHead = ANY_HEADER.exec(text);
     if (anyHead) return this.headerList(anyHead[1]!, 'any', null);
 
+    // "either A or B, and C": the pair may be only the first item of a plain list, so try both.
     const both = /^both\s+(.*)$/.exec(text);
-    if (both) return this.pair(both[1]!, 'and').map((p) => ({ all: p }));
+    if (both) return [...this.pair(both[1]!, 'and').map((p) => ({ all: p })), ...this.plainList(text)];
     const either = /^either\s+(.*)$/.exec(text);
-    if (either) return this.pair(either[1]!, 'or').map((p) => ({ any: p }));
+    if (either) return [...this.pair(either[1]!, 'or').map((p) => ({ any: p })), ...this.plainList(text)];
 
     const results: Condition[] = [];
     const leaf = parseLeaf(text, this.strings);
@@ -70,12 +71,16 @@ export class StructureParser {
     return results;
   }
 
-  /** "both X and Y" / "either X or Y": split at one top-level conjunction. */
+  /**
+   * "both X and Y" / "either X or Y": split at one top-level conjunction.
+   * An arm is never an unmarked list: "either A or B, and C" must not read as either(A, B-and-C).
+   */
   private pair(body: string, kind: 'and' | 'or'): Condition[][] {
     const out: Condition[][] = [];
+    const marked = (c: Condition) => !this.unmarked.has(c);
     for (const sep of separators(body).filter((s) => s.kind === kind)) {
-      const left = this.parse(body.slice(0, sep.start));
-      const right = this.parse(body.slice(sep.end));
+      const left = this.parse(body.slice(0, sep.start)).filter(marked);
+      const right = this.parse(body.slice(sep.end)).filter(marked);
       for (const l of left) for (const r of right) out.push([l, r]);
     }
     return out;

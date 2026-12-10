@@ -29,7 +29,7 @@ text → runtime cache → parser (sure + valid?) ─► done            (~1 ms)
 - **Plain lists are flat:** "A, and B, and either C or D" → `all[A, B, any[C, D]]`. Only "both / either / headers" create nested groups.
 - **Undefined window** of a known family (e.g. 40 min) → a name outside the table → reads as missing (RL 1.6 item 5).
 - **Undefined concept** (e.g. "risk score") → parser unsure → LLM → `undefined.<name>` → reads as missing.
-- **Several matching rules:** the most severe decision wins (DECLINE > HOLD > APPROVE); reasons in evaluation order, NONE dropped when a real reason exists. *Team decision, change in `engine.ts` if the spec says otherwise.*
+- **Several matching rules (team decision, confirmed):** the most severe decision wins (DECLINE > HOLD > APPROVE); `matched_rules` lists every matched rule; reasons in evaluation order without duplicates, NONE dropped when a real reason exists. Based on PS 10.2 step 6 ("the final decision … any matched DECLINE rule"). Example: HOLD (mule) + DECLINE (scam), no stop → `DECLINE`, `["MULE_ACTIVITY","SOCIAL_ENGINEERING_SCAM"]`.
 - **No preloaded answers.** The cache only holds texts compiled while the server runs.
 
 ## Configuration (environment variables)
@@ -42,11 +42,14 @@ text → runtime cache → parser (sure + valid?) ─► done            (~1 ms)
 | `RULES_LOG` | on | `off` silences the per-rule log lines |
 
 ## Tests
-- `npm test`: evaluator, engine, validator, **parser on the 3 official Night 0 texts** and on `test/rules.paraphrase.ts` (team-written, not official).
+- `npm test`: evaluator, engine, validator, **parser on the 3 official Night 0 texts**, on `test/rules.paraphrase.ts` (mixed phrasings) and on `test/rules.features.ts` (every feature and built-in fact at least once). Both sets are team-written, not official.
 - `RUN_LLM=1 npm test`: also calls the LLM (needs the key).
-- Current parser score on gold + paraphrases: **28 solved, 1 unsure (→ LLM), 0 wrong**.
+- Current parser score (no LLM):
+  - gold + paraphrases: **28 solved, 1 unsure (→ LLM), 0 wrong**;
+  - feature coverage set: **64 solved, 3 unsure (→ LLM), 0 wrong** (67 texts).
+- Deliberately unsure: "in the 30 minutes before this one" with no "including / not counting this one" when both `f.out_sum_30m` and `f.out_sum_30m_inc` exist. The parser never guesses inclusion.
 
 ## Improving it
 1. Watch the `rule-compile` log lines with `"source":"llm"`: each shows a phrasing the parser missed.
 2. Add the phrase to `factTable.ts` (direct phrases / filler), `factMatch.ts` (kinds/keys/measures) or `leaf.ts` (implicit leaves / operators).
-3. Add the text to `test/rules.paraphrase.ts` and keep **wrong = 0**.
+3. Add the text to `test/rules.paraphrase.ts` (or `test/rules.features.ts`) and keep **wrong = 0**.
