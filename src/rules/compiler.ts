@@ -45,7 +45,10 @@ export function compileText(text: string): Promise<CoreRule | null> {
 /** Problems of a candidate rule; empty means it can be accepted. */
 export function checkRule(text: string, core: CoreRule): string[] {
   const asRule: CompiledRule = { id: '', priority: 0, enabled: true, ...core };
-  return [...validateRule(asRule), ...crossCheck(text, asRule)];
+  const problems = validateRule(asRule);
+  // crossCheck walks the condition tree and assumes it is well formed; an LLM answer may not be
+  // (e.g. a string inside "all"), so it runs only on a rule that passed validation.
+  return problems.length > 0 ? problems : crossCheck(text, asRule);
 }
 
 async function translate(text: string): Promise<CoreRule | null> {

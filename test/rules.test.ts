@@ -146,6 +146,16 @@ describe('validator', () => {
     const bad = JSON.parse(JSON.stringify(g.expected).replace('50000', '5000'));
     expect(crossCheck(g.text, { id: 'X', priority: 1, enabled: true, ...bad }).length).toBeGreaterThan(0);
   });
+
+  // A real Groq answer put a string inside "all"; crossCheck threw and the error crashed the process.
+  it('checkRule rejects a malformed LLM condition instead of throwing', () => {
+    const g = GOLD[0]!;
+    for (const when of [{ all: ['fact'] }, { any: [null] }, { not: 'x' }, { all: [{ any: [7] }] }]) {
+      const malformed = { ...g.expected, when } as unknown as typeof g.expected;
+      expect(() => checkRule(g.text, malformed)).not.toThrow();
+      expect(checkRule(g.text, malformed).length).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('parser (no LLM)', () => {
