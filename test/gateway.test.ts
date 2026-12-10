@@ -878,7 +878,8 @@ describe('validation, exhaustive over all 15 event types', () => {
     }
     add(`${type}: type removed`, () => { const e = make(); delete e.type; return e; }, 'MISSING_FIELD');
     add(`${type}: type null`, () => { const e = make(); e.type = null; return e; }, 'MISSING_FIELD');
-    add(`${type}: type a number`, () => { const e = make(); e.type = 7; return e; }, 'UNKNOWN_TYPE');
+    // PS 7 "type": string + PS 8.4 INVALID_FIELD "wrong type" (agrees with test night T35).
+    add(`${type}: type a number`, () => { const e = make(); e.type = 7; return e; }, 'INVALID_FIELD');
     add(`${type}: type in lower case`, () => { const e = make(); e.type = type.toLowerCase(); return e; }, 'UNKNOWN_TYPE');
     // A field the spec does not list for this type is ignored, whatever its value (PS 7.2).
     add(`${type}: unlisted fields ignored`, () => ({ ...make(), whatever: [null], ...(type === 'TRANSFER' || type === 'MFS_CASHOUT' ? {} : { memo: 5 }) }), 'OK');

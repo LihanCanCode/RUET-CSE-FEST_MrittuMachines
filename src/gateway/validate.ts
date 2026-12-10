@@ -5,7 +5,8 @@
  * Every invalid test event has exactly one problem. Checks run in this fixed order (TEAM_PLAN §5),
  * because each one needs the ones before it:
  *   1. type absent / null                                   -> MISSING_FIELD
- *   2. type not one of the event types                      -> UNKNOWN_TYPE
+ *   2. type not a string (wrong JSON type)                   -> INVALID_FIELD
+ *      type a string but not one of the event types          -> UNKNOWN_TYPE
  *   3. envelope absent / null (session_id, seq, ts, received_at) -> MISSING_FIELD
  *   4. envelope malformed (seq integer >= 1, timestamps,    -> INVALID_FIELD
  *      received_at earlier than ts: impossible, PS 7.2;
@@ -153,7 +154,10 @@ export function validateEvent(
 ): ValidationResult {
   const type = raw.type;
   if (type === undefined || type === null) return fail('MISSING_FIELD');
-  if (typeof type !== 'string' || !EVENT_TYPES.includes(type as EventType)) return fail('UNKNOWN_TYPE');
+  // PS 7 declares "type": string, and PS 8.4 INVALID_FIELD = "a field has the wrong type": so a non-string
+  // type (e.g. 7) is INVALID_FIELD, like every other field. UNKNOWN_TYPE is a string that is not an event type.
+  if (typeof type !== 'string') return fail('INVALID_FIELD');
+  if (!EVENT_TYPES.includes(type as EventType)) return fail('UNKNOWN_TYPE');
   const eventType = type as EventType;
 
   if (hasMissing(raw, ENVELOPE)) return fail('MISSING_FIELD');
