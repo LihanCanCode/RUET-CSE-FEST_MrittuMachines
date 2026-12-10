@@ -168,8 +168,12 @@ export function computeFeature(keyword: string, event: BankEvent, bank: BankStat
     case 'sum':
       return amounts(counted).reduce((total, amount) => total + amount, 0);
     case 'max': {
-      const list = amounts(counted);
-      return list.length === 0 ? undefined : Math.max(...list);
+      // A loop, not Math.max(...list): spreading a very long list can overflow the call stack.
+      let largest: number | undefined;
+      for (const amount of amounts(counted)) {
+        if (largest === undefined || amount > largest) largest = amount;
+      }
+      return largest;
     }
   }
 }
