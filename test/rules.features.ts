@@ -171,6 +171,20 @@ export const FEATURE_PARAPHRASES: { text: string; expected: CoreRule }[] = [
   // "true"/"false" never goes on a text field such as event.customer.home_geo.
   { text: 'If whether it is made in the customer\'s home city or district is false' + HOLD_ATO,
     expected: ato('txn.geo_is_home', 'eq', false) },
+  // Outcome wording: "hold" as the condition verb is not a decision; stop/continue as its own sentence.
+  { text: 'Decline it as card testing when all of these hold: the amount is at least 3000 Taka; the merchant\'s country is something other than "BD". Don\'t check any further rules.',
+    expected: out('DECLINE', 'CARD_TESTING', false, true, { all: [
+      leaf('event.amount', 'gte', 3000), leaf('event.merchant.country', 'neq', 'BD')] }) },
+  { text: 'Two things: the amount is more than 9000 Taka, and the payee is new. If both hold, hold it for the analysts as mule activity and keep checking the rest.',
+    expected: out('HOLD', 'MULE_ACTIVITY', false, false, { all: [
+      leaf('event.amount', 'gt', 9000), leaf('counterparty.is_new', 'eq', true)] }) },
+  { text: 'When the amount is 20000 Taka or more, hold it as a dormant reactivation. After that, don\'t check any further rules.',
+    expected: out('HOLD', 'DORMANT_REACTIVATION', false, true, leaf('event.amount', 'gte', 20000)) },
+  { text: 'If the amount is less than 100 Taka, approve it with no fraud reason. Keep checking the rest after that.',
+    expected: out('APPROVE', 'NONE', false, false, leaf('event.amount', 'lt', 100)) },
+  { text: 'Two things together mean we decline it as mule activity and keep checking the rest: the amount is at least 70000 Taka, and it\'s sent by RTGS.',
+    expected: out('DECLINE', 'MULE_ACTIVITY', false, false, { all: [
+      leaf('event.amount', 'gte', 70000), leaf('event.rail', 'eq', 'RTGS')] }) },
   // An either/or arm never swallows a following ", and ..." list.
   { text: 'If either the amount is more than 5000 Taka or it\'s sent by NPSB, and the payee is new, and the customer is a student customer' + HOLD_SCAM,
     expected: out('HOLD', 'SOCIAL_ENGINEERING_SCAM', false, false, { all: [
