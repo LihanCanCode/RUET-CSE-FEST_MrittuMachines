@@ -85,6 +85,37 @@ describe('engine', () => {
     expect(r).toEqual({ decision: 'DECLINE', reasonCodes: ['ACCOUNT_TAKEOVER', 'MULE_ACTIVITY'], matchedRuleIds: ['A', 'B'], freeze: true });
   });
 
+  it('team decision: HOLD + DECLINE both matching (no stop) gives DECLINE, reasons in rule order', () => {
+    const scenario: CompiledRuleset = {
+      version: 'S',
+      default: { decision: 'APPROVE', reason: 'NONE' },
+      rules: [
+        { id: 'R-MULE-01', priority: 10, enabled: true, when: leaf('f.senders_to_cp_60m', 3), then: { decision: 'HOLD', reason: 'MULE_ACTIVITY', freeze: false }, stop: false },
+        { id: 'R-SCAM-01', priority: 20, enabled: true, when: leaf('event.amount', 20000), then: { decision: 'DECLINE', reason: 'SOCIAL_ENGINEERING_SCAM', freeze: false }, stop: false },
+      ],
+    };
+    const r = runRules(scenario, lookupOf({ 'f.senders_to_cp_60m': 4, 'event.amount': 25000 }));
+    expect(r).toEqual({
+      decision: 'DECLINE',
+      reasonCodes: ['MULE_ACTIVITY', 'SOCIAL_ENGINEERING_SCAM'],
+      matchedRuleIds: ['R-MULE-01', 'R-SCAM-01'],
+      freeze: false,
+    });
+  });
+
+  it('APPROVE "no fraud reason" + HOLD: NONE is dropped', () => {
+    const scenario: CompiledRuleset = {
+      ...ruleset,
+      rules: [
+        { id: 'OK', priority: 1, enabled: true, when: leaf('f.a', 1), then: { decision: 'APPROVE', reason: 'NONE', freeze: false }, stop: false },
+        { id: 'ATO', priority: 2, enabled: true, when: leaf('f.a', 1), then: { decision: 'HOLD', reason: 'ACCOUNT_TAKEOVER', freeze: false }, stop: false },
+      ],
+    };
+    const r = runRules(scenario, lookupOf({ 'f.a': 1 }));
+    expect(r.decision).toBe('HOLD');
+    expect(r.reasonCodes).toEqual(['ACCOUNT_TAKEOVER']);
+  });
+
   it('disabled rules are skipped', () => {
     const off = { ...ruleset, rules: ruleset.rules.map((r) => (r.id === 'B' ? { ...r, enabled: false } : r)) };
     const r = runRules(off, lookupOf({ 'f.b': 1, 'f.c': 1 }));
