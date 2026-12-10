@@ -8,6 +8,7 @@ import { checkRule, compileText } from '../src/rules/compiler.js';
 import { parseRule } from '../src/rules/parser.js';
 import { GOLD } from './rules.gold.js';
 import { PARAPHRASES } from './rules.paraphrase.js';
+import { FEATURE_PARAPHRASES } from './rules.features.js';
 
 const lookupOf = (facts: Record<string, FactValue>) => (k: string): FactValue => facts[k];
 
@@ -85,6 +86,37 @@ describe('engine', () => {
     expect(r).toEqual({ decision: 'DECLINE', reasonCodes: ['ACCOUNT_TAKEOVER', 'MULE_ACTIVITY'], matchedRuleIds: ['A', 'B'], freeze: true });
   });
 
+  it('team decision: HOLD + DECLINE both matching (no stop) gives DECLINE, reasons in rule order', () => {
+    const scenario: CompiledRuleset = {
+      version: 'S',
+      default: { decision: 'APPROVE', reason: 'NONE' },
+      rules: [
+        { id: 'R-MULE-01', priority: 10, enabled: true, when: leaf('f.senders_to_cp_60m', 3), then: { decision: 'HOLD', reason: 'MULE_ACTIVITY', freeze: false }, stop: false },
+        { id: 'R-SCAM-01', priority: 20, enabled: true, when: leaf('event.amount', 20000), then: { decision: 'DECLINE', reason: 'SOCIAL_ENGINEERING_SCAM', freeze: false }, stop: false },
+      ],
+    };
+    const r = runRules(scenario, lookupOf({ 'f.senders_to_cp_60m': 4, 'event.amount': 25000 }));
+    expect(r).toEqual({
+      decision: 'DECLINE',
+      reasonCodes: ['MULE_ACTIVITY', 'SOCIAL_ENGINEERING_SCAM'],
+      matchedRuleIds: ['R-MULE-01', 'R-SCAM-01'],
+      freeze: false,
+    });
+  });
+
+  it('APPROVE "no fraud reason" + HOLD: NONE is dropped', () => {
+    const scenario: CompiledRuleset = {
+      ...ruleset,
+      rules: [
+        { id: 'OK', priority: 1, enabled: true, when: leaf('f.a', 1), then: { decision: 'APPROVE', reason: 'NONE', freeze: false }, stop: false },
+        { id: 'ATO', priority: 2, enabled: true, when: leaf('f.a', 1), then: { decision: 'HOLD', reason: 'ACCOUNT_TAKEOVER', freeze: false }, stop: false },
+      ],
+    };
+    const r = runRules(scenario, lookupOf({ 'f.a': 1 }));
+    expect(r.decision).toBe('HOLD');
+    expect(r.reasonCodes).toEqual(['ACCOUNT_TAKEOVER']);
+  });
+
   it('disabled rules are skipped', () => {
     const off = { ...ruleset, rules: ruleset.rules.map((r) => (r.id === 'B' ? { ...r, enabled: false } : r)) };
     const r = runRules(off, lookupOf({ 'f.b': 1, 'f.c': 1 }));
@@ -139,6 +171,27 @@ describe('parser (no LLM)', () => {
       return r.sure && JSON.stringify(r.rule) === JSON.stringify(c.expected);
     }).length;
     expect(solved / PARAPHRASES.length).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('never accepts a wrong translation on the feature coverage set', () => {
+    for (const c of FEATURE_PARAPHRASES) {
+      const r = parseRule(c.text);
+      const accepted = r.sure && r.rule !== null && checkRule(c.text, r.rule).length === 0;
+      if (accepted) expect(r.rule, c.text).toEqual(c.expected);
+    }
+  });
+
+  it('solves at least 90% of the feature coverage set without the LLM', () => {
+    const solved = FEATURE_PARAPHRASES.filter((c) => {
+      const r = parseRule(c.text);
+      return r.sure && JSON.stringify(r.rule) === JSON.stringify(c.expected);
+    }).length;
+    expect(solved / FEATURE_PARAPHRASES.length).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('is unsure (not wrong) when "this one" inclusion is not stated and both versions exist', () => {
+    const text = "If the combined amount of the account's outgoing payments in the 30 minutes before this one is at least 80000 Taka, hold it for the analysts as an account takeover and keep checking the rest.";
+    expect(parseRule(text).sure).toBe(false);
   });
 
   it('is unsure (not wrong) about a fact the keyword table does not define', () => {

@@ -5,7 +5,7 @@
  * - Enabled rules in order (compiler already sorted: priority asc, then id by code point).
  * - Every matching rule is collected; a matching rule with stop = true ends evaluation.
  * - No match: the ruleset default.
- * - Several matches (TEAM DECISION, TEAM_PLAN §5): the most severe decision wins
+ * - Several matches (TEAM DECISION, confirmed): the most severe decision wins
  *   (DECLINE > HOLD > APPROVE). reason_codes = matched rules' reasons in evaluation order,
  *   without duplicates; NONE is dropped when a real fraud reason is present.
  * - freeze = final decision is DECLINE and any matched DECLINE rule has freeze (PS 10.2 step 6).
