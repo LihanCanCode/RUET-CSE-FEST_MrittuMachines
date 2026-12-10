@@ -22,6 +22,7 @@ exact decision per event.
 ## Setup and run
 
 ```bash
+cp .env.example .env   # then put the Gemini key in .env (never commit it)
 npm install
 npm run dev          # http://localhost:3000, auto-reload
 npm start            # production start (uses $PORT)
@@ -47,7 +48,10 @@ See [TEAM_PLAN.md](TEAM_PLAN.md) for the module ownership and how the pieces con
 ## AI tools used
 
 - Claude Code (Anthropic) — coding assistant for scaffolding and implementation.
-- _TODO: list any other assistant or model used, including any LLM used at runtime for rule translation._
+- Google Gemini API (`gemini-2.5-flash`, `gemini-3.5-flash`) — used **at runtime only as a fallback**
+  to translate a rule text the hand-written parser is not sure about. Every LLM answer is checked by
+  our validator before use. See [docs/M2_RULES_PLAN.md](docs/M2_RULES_PLAN.md).
+- _TODO: list any other assistant used by team members._
 
 ## Credits
 
