@@ -15,12 +15,12 @@ try {
 }
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const MODELS = (process.env.GEMINI_MODELS ?? 'gemini-2.5-flash,gemini-3.5-flash')
+const MODELS = (process.env.GEMINI_MODELS ?? 'gemini-2.5-flash,gemini-2.5-flash-lite')
   .split(',').map((m) => m.trim()).filter(Boolean);
 /** Whole LLM step, all attempts included (keeps the 8 s request budget). */
-const TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS ?? 5500);
+const TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS ?? 6500);
 /** No answer after this long: start one more slot in parallel (hedged request). */
-const HEDGE_MS = Number(process.env.LLM_HEDGE_MS ?? 2500);
+const HEDGE_MS = Number(process.env.LLM_HEDGE_MS ?? 2000);
 /** Rest for a rate-limited slot when Google does not say how long. */
 const DEFAULT_COOLDOWN_MS = 30_000;
 /** Rest for a slot whose key is rejected (invalid, disabled, no access to the model). */
@@ -52,11 +52,19 @@ export function llmAvailable(): boolean {
   return SLOTS.length > 0;
 }
 
-/** Try order for one request: first model first, starting key rotates per request; resting slots last. */
+/**
+ * Try order for one request: models ALTERNATE (an overloaded model is slow on every key, so the backup
+ * must be the other model), each attempt on a different key; the starting key rotates per request.
+ * Covers every key x model pair once. Resting slots go last.
+ */
 function slotOrder(now: number): Slot[] {
   const start = turn++ % KEYS.length;
-  const ordered = MODELS.flatMap((_, m) =>
-    KEYS.map((_, k) => SLOTS[m * KEYS.length + ((k + start) % KEYS.length)]!));
+  const ordered: Slot[] = [];
+  for (let i = 0; i < KEYS.length; i++) {
+    for (let m = 0; m < MODELS.length; m++) {
+      ordered.push(SLOTS[m * KEYS.length + ((start + i + m) % KEYS.length)]!);
+    }
+  }
   const ready = ordered.filter((s) => s.coolUntil <= now);
   return ready.length > 0 ? ready : [...ordered].sort((a, b) => a.coolUntil - b.coolUntil);
 }
@@ -74,7 +82,10 @@ export async function llmTranslate(
   if (SLOTS.length === 0) return null;
   const prompt = buildUserPrompt(text, hint);
   const deadline = Date.now() + TIMEOUT_MS;
-  const queue = slotOrder(Date.now());
+  const firstPass = slotOrder(Date.now());
+  // Second pass: a 503 ("overloaded") fails in about 1 s, so with time left each slot gets one more
+  // try, unless it is resting by then (429 / rejected key).
+  const queue = [...firstPass.map((slot) => ({ slot, retry: false })), ...firstPass.map((slot) => ({ slot, retry: true }))];
   const abort = new AbortController();
 
   return new Promise((resolve) => {
@@ -95,11 +106,12 @@ export async function llmTranslate(
     const launch = (): void => {
       if (done) return;
       clearTimeout(hedge);
+      while (next < queue.length && queue[next]!.retry && queue[next]!.slot.coolUntil > Date.now()) next++;
       if (next >= queue.length) {
         if (running === 0) finish(null);
         return;
       }
-      const slot = queue[next++]!;
+      const { slot } = queue[next++]!;
       running++;
       hedge = setTimeout(launch, HEDGE_MS);
       void callSlot(slot, prompt, deadline, abort.signal).then((raw) => {
@@ -113,10 +125,23 @@ export async function llmTranslate(
   });
 }
 
-/** One request to one key x model. Marks the slot as resting on 429 / rejected key. Never throws. */
+/** One request to one key x model, with one log line (model, key NUMBER, outcome, ms; never the key). */
 async function callSlot(slot: Slot, prompt: string, deadline: number, cancel: AbortSignal): Promise<unknown | null> {
+  const started = Date.now();
+  const { raw, outcome } = await requestSlot(slot, prompt, deadline, cancel);
+  if (process.env.RULES_LOG !== 'off') {
+    const line = { at: 'llm-call', model: slot.model, key: KEYS.indexOf(slot.key) + 1, outcome, ms: Date.now() - started };
+    process.stderr.write(`${JSON.stringify(line)}\n`);
+  }
+  return raw;
+}
+
+/** Marks the slot as resting on 429 / rejected key. Never throws. */
+async function requestSlot(
+  slot: Slot, prompt: string, deadline: number, cancel: AbortSignal,
+): Promise<{ raw: unknown | null; outcome: string }> {
   const remaining = deadline - Date.now();
-  if (remaining <= 0) return null;
+  if (remaining <= 0) return { raw: null, outcome: 'no-time' };
   try {
     const res = await fetch(`${API_BASE}/${slot.model}:generateContent`, {
       method: 'POST',
@@ -130,19 +155,21 @@ async function callSlot(slot: Slot, prompt: string, deadline: number, cancel: Ab
     });
     if (res.status === 429) {
       slot.coolUntil = Date.now() + (await retryDelayMs(res));
-      return null;
+      return { raw: null, outcome: '429' };
     }
     if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
       slot.coolUntil = Date.now() + BAD_KEY_COOLDOWN_MS;
-      return null;
+      return { raw: null, outcome: String(res.status) };
     }
-    if (!res.ok) return null;
+    if (!res.ok) return { raw: null, outcome: String(res.status) };
     const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const parts = data.candidates?.[0]?.content?.parts ?? [];
     const out = parts.map((p) => p.text ?? '').join('').trim();
-    return out ? (JSON.parse(out) as unknown) : null;
-  } catch {
-    return null; // timeout, cancelled by a faster slot, network error, or non-JSON answer
+    return out ? { raw: JSON.parse(out) as unknown, outcome: 'ok' } : { raw: null, outcome: 'empty' };
+  } catch (err) {
+    // Timeout, cancelled because a faster slot won, network error, or non-JSON answer.
+    const name = err instanceof Error ? err.name : 'error';
+    return { raw: null, outcome: cancel.aborted ? 'cancelled' : name === 'TimeoutError' ? 'timeout' : name };
   }
 }
 

@@ -346,3 +346,162 @@ describe('event fields', () => {
     expect(createFactLookup(event, bankWith([]))('event.customer.segment')).toBe('SALARIED');
   });
 });
+
+// ---------- edge cases ----------
+
+describe('edge cases: the lookup always sees the night just before this event', () => {
+  it('a fact first read after the engine changed the state still gets its "before" value', () => {
+    const bank = bankWith([transfer('23:15', { amount: 2000 })]);
+    const event = transfer('23:20', { amount: 30000 });
+    const lookup = createFactLookup(event, bank);
+    // The engine applies the money effect, records the event, and a verdict marks the payee.
+    bank.balances.set('A-1', 50000);
+    bank.history.push({ seq: event.seq, tsMs: parseTs(event.ts) ?? 0, event });
+    bank.fraudPayees.add('X-9');
+    expect(lookup('account.balance')).toBe(80000);
+    expect(lookup('f.out_count_10m')).toBe(1); // the earlier transfer only, not this one
+    expect(lookup('f.out_sum_30m_inc')).toBe(32000); // this event counted once, not twice
+    expect(lookup('f.mins_since_out')).toBe(5); // the earlier transfer, not this event (0)
+    expect(lookup('counterparty.confirmed_fraud')).toBe(false);
+  });
+
+  it('reads before and after a change agree, and the live state is untouched', () => {
+    const bank = bankWith([card('23:10')]);
+    const event = card('23:20');
+    const lookup = createFactLookup(event, bank);
+    expect(lookup('f.card_30m')).toBe(1);
+    bank.history.push({ seq: event.seq, tsMs: parseTs(event.ts) ?? 0, event });
+    expect(lookup('f.card_30m')).toBe(1);
+    expect(lookup('f.card_count_10m')).toBe(1);
+    expect(bank.history).toHaveLength(2);
+  });
+
+  it('with no change in between, lazy reads equal direct computation', () => {
+    const history = [login('23:00', false), transfer('23:05'), cashout('23:10'), card('23:12')];
+    const bank = bankWith(history);
+    const event = transfer('23:20');
+    const lookup = createFactLookup(event, bank);
+    for (const keyword of FEATURE_SPECS.keys()) {
+      expect({ keyword, value: lookup(keyword) }).toEqual({ keyword, value: computeFeature(keyword, event, bank) });
+    }
+  });
+});
+
+describe('edge cases: keys', () => {
+  it('an empty-string key is a real value and matches only ""', () => {
+    const history = [login('23:00', false, { device_id: '' }), login('23:05', false, { device_id: 'D-1' })];
+    expect(feature('f.dev_fail_30m', login('23:20', true, { device_id: '' }), history)).toBe(1);
+  });
+
+  it('keys match strictly by type: number 7 and string "7" are different cards', () => {
+    const history = [card('23:10', { card_id: 7 }), card('23:12', { card_id: '7' })];
+    expect(feature('f.card_30m', card('23:20', { card_id: '7' }), history)).toBe(1);
+  });
+
+  it('a past event with no value at the key never counts', () => {
+    const history = [login('23:00', false, { device_id: null }), ev('LOGIN', '23:05', { geo: 'Dhaka', success: false })];
+    expect(feature('f.dev_fail_30m', login('23:20', true), history)).toBe(0);
+  });
+
+  it('the current event with no value at the key makes the feature missing, not 0', () => {
+    expect(feature('f.dev_fail_30m', transfer('23:20', { device_id: null }), [login('23:00', false)])).toBeUndefined();
+    expect(feature('f.card_30m', transfer('23:20'))).toBeUndefined(); // a transfer has no card_id
+  });
+
+  it('a keyword that looks like an object property is just missing', () => {
+    const lookup = createFactLookup(transfer('23:20'), bankWith([]));
+    for (const keyword of ['f.constructor', 'f.__proto__', 'f.toString', 'toString', 'hasOwnProperty', 'f.', '']) {
+      expect({ keyword, value: lookup(keyword) }).toEqual({ keyword, value: undefined });
+    }
+  });
+});
+
+describe('edge cases: windows and time', () => {
+  it('a window crosses midnight on the Dhaka clock', () => {
+    const history = [bill('23:54:59'), bill('23:55:00'), bill('2026-12-11T00:01:00')];
+    expect(feature('f.out_count_10m', transfer('2026-12-11T00:05:00'), history)).toBe(2);
+    expect(feature('f.mins_since_out', transfer('2026-12-11T00:05:00'), [bill('23:55:00')])).toBe(10);
+  });
+
+  it('minutes since round down: 59 seconds is 0 minutes, 60 seconds is 1', () => {
+    expect(feature('f.mins_since_sim_swap', transfer('23:20:00'), [ev('SIM_SWAP', '23:19:01')])).toBe(0);
+    expect(feature('f.mins_since_sim_swap', transfer('23:20:00'), [ev('SIM_SWAP', '23:19:00')])).toBe(1);
+  });
+
+  it('txn.hour at the edges of the Dhaka day', () => {
+    expect(builtin('txn.hour', transfer('2026-12-11T00:00:00'))).toBe(0);
+    expect(builtin('txn.hour', transfer('23:59:59'))).toBe(23);
+  });
+});
+
+describe('edge cases: aggregates', () => {
+  it('distinct counts: "7" and 7 differ, repeats count once, null is skipped', () => {
+    const history = ['D-1', 'D-1', 'D-2', 7, '7', null].map((device) => login('23:00', true, { device_id: device }));
+    expect(feature('f.devices_60m', transfer('23:20'), history)).toBe(4);
+  });
+
+  it('includeCurrent adds a current value that is already in the history only once', () => {
+    expect(feature('f.agents_90m', cashout('23:20'), [cashout('23:00'), cashout('23:10')])).toBe(1);
+    expect(feature('f.agents_90m', cashout('23:20', { agent_id: 'AG-2' }), [cashout('23:00')])).toBe(2);
+  });
+
+  it('max over a very long history does not overflow the call stack', () => {
+    const bank = bankWith([]);
+    const past = card('23:00', { amount: 50 });
+    const pastMs = parseTs(past.ts) ?? 0;
+    for (let i = 0; i < 200_000; i += 1) bank.history.push({ seq: past.seq, tsMs: pastMs, event: past });
+    bank.history.push({ seq: past.seq, tsMs: pastMs, event: card('23:01', { amount: 99 }) });
+    expect(computeFeature('f.card_max_30m', card('23:20', { amount: 1 }), bank)).toBe(99);
+    expect(computeFeature('f.card_max_120m', card('23:20', { amount: 120 }), bank)).toBe(120);
+  });
+
+  it('empty results: counts and sums are 0, max and latest are missing', () => {
+    expect(feature('f.out_sum_30m', transfer('23:20'))).toBe(0);
+    expect(feature('f.cash_count_60m', transfer('23:20'))).toBe(0);
+    expect(feature('f.tr_max_60m', transfer('23:20'))).toBeUndefined();
+    expect(feature('f.last_reset_method', transfer('23:20'))).toBeUndefined();
+  });
+
+  it('f.out_new_sum_90m treats a null first_seen as a new payee, and a date as known', () => {
+    const known = { account_id: 'X-1', bank: 'B', name: 'N', first_seen: '2026-01-01' };
+    const history = [transfer('23:00', { amount: 300 }), transfer('23:05', { amount: 4000, counterparty: known })];
+    expect(feature('f.out_new_sum_90m', transfer('23:20'), history)).toBe(300);
+  });
+});
+
+describe('edge cases: built-in facts', () => {
+  it('txn.amount_pct_of_monthly_avg stays exact when amount x 100 passes 2^53', () => {
+    const avg3 = { ...customer(), avg_monthly_out: 3 };
+    // A plain float division gives 300239975158032960 here.
+    expect(builtin('txn.amount_pct_of_monthly_avg', transfer('23:20', { amount: 9007199254740990, customer: avg3 })))
+      .toBe(300239975158033000);
+  });
+
+  it('txn.amount_pct_of_monthly_avg treats a negative average like 0 (divide by 1)', () => {
+    const odd = { ...customer(), avg_monthly_out: -5 };
+    expect(builtin('txn.amount_pct_of_monthly_avg', transfer('23:20', { amount: 7, customer: odd }))).toBe(700);
+  });
+
+  it('counterparty facts with a broken counterparty are missing, never a crash', () => {
+    const noKey = { account_id: 'X-1', bank: 'B', name: 'N' };
+    expect(builtin('counterparty.is_new', transfer('23:20', { counterparty: noKey }))).toBeUndefined();
+    const badDate = { account_id: 'X-1', bank: 'B', name: 'N', first_seen: '2026-02-30' };
+    expect(builtin('counterparty.first_seen_days', transfer('23:20', { counterparty: badDate }))).toBeUndefined();
+    for (const counterparty of [null, 'X-9', ['X-9']]) {
+      expect(builtin('counterparty.is_new', transfer('23:20', { counterparty }))).toBeUndefined();
+      expect(builtin('counterparty.confirmed_fraud', transfer('23:20', { counterparty }))).toBeUndefined();
+    }
+  });
+});
+
+describe('edge cases: event fields', () => {
+  it('only the event\'s own fields count, never inherited ones', () => {
+    const event = transfer('23:20');
+    for (const path of ['constructor', '__proto__', 'toString', 'customer.toString', 'account_id.length', '']) {
+      expect({ path, value: readEventPath(event, path) }).toEqual({ path, value: undefined });
+    }
+    const inherited = Object.assign(Object.create({ geo: 'Inherited' }) as BankEvent, { ...event, geo: undefined });
+    delete (inherited as Record<string, unknown>).geo;
+    expect(readEventPath(inherited, 'geo')).toBeUndefined();
+  });
+});

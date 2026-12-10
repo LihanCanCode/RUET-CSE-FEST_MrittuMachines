@@ -13,13 +13,19 @@ import { handleEvent } from '../engine/pipeline.js';
 const MALFORMED = Symbol('MALFORMED_JSON');
 
 export function buildServer(): FastifyInstance {
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'warn' } });
+  const app = Fastify({
+    logger: { level: process.env.LOG_LEVEL ?? 'warn' },
+    // "https://host/" + "/decide" gives "//decide"; "/decide/" is also common. Both must still reach
+    // the routes, or every request of the evaluation would be a 404.
+    routerOptions: { ignoreTrailingSlash: true, ignoreDuplicateSlashes: true },
+  });
 
-  // Parse every body ourselves so bad JSON becomes 400 MALFORMED_JSON, not a Fastify error.
+  // Parse every body ourselves (any content type) so bad JSON becomes 400 MALFORMED_JSON, not a
+  // Fastify error.
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*', { parseAs: 'string' }, (_req, body, done) => {
     try {
-      done(null, JSON.parse(body as string));
+      done(null, JSON.parse(body as string, dropProtoKeys));
     } catch {
       done(null, MALFORMED);
     }
@@ -33,6 +39,15 @@ export function buildServer(): FastifyInstance {
   });
 
   return app;
+}
+
+/**
+ * Fastify's own JSON parser guards against prototype poisoning; ours must too. A "__proto__" key is
+ * dropped: it is a field the spec does not list, which must be ignored anyway (PS 7.2), and it can
+ * never reach code that might copy it onto a prototype.
+ */
+function dropProtoKeys(key: string, value: unknown): unknown {
+  return key === '__proto__' ? undefined : value;
 }
 
 /** Validate -> find/create session -> sequence -> pipeline. */
@@ -53,5 +68,6 @@ async function decide(raw: unknown): Promise<HandlerResult> {
     return { status: 400, body: { error: 'UNKNOWN_SESSION' } };
   }
 
-  return submit(session, event, () => handleEvent(session.bank, event));
+  // The sequencer passes the handler its own draft of the night state (commit on success only).
+  return submit(session, event, (bank) => handleEvent(bank, event));
 }
