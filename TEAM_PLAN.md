@@ -77,7 +77,7 @@ Spec: PS 5, 6, 6.2, 7, 8.4, 12.
 
 ### Member 2 — Rules (Rule engine 14, and it affects everything)
 Spec: RL 1.1–1.8, RL 2.
-- [ ] `compiler.ts`: English → `CompiledRule` (parser or LLM, as the team decided). Outcome words are fixed (RL 1.7 table). Cache by text.
+- [ ] `compiler.ts`: English → `CompiledRule` with a strict parser and an LLM fallback (§5.1). Outcome words are fixed (RL 1.7 table). Cache by text.
 - [ ] `evaluator.ts`: all operators with strict typing (RL 1.4 "missing facts and type mismatches").
 - [ ] `engine.ts`: priority order, `stop`, collect matches, default when none matched.
 - [ ] Unit tests: the three Night 0 rule texts must compile to the JSON in RL 1.7 (page 8).
@@ -99,10 +99,59 @@ Spec: PS 10.1–10.5, PS 8.2.
 
 ## 5. Open questions (decide together, write the answer here)
 
-- [ ] **Rule translation:** hand-written parser or LLM? → _decision:_
+- [x] **Rule translation:** strict hand-written parser first, LLM API as fallback → see §5.1. _LLM provider: decided later._
 - [ ] Several rules match with different decisions: which decision wins? (M2) → _decision:_
 - [ ] Duplicate detection: is `received_at` part of the "same payload"? (M1) → _decision:_
 - [ ] Order of validation checks when building errors (M1) → _decision:_
+
+### 5.1 Rule translation: strict parser + LLM fallback (Member 2)
+
+```
+rule text ─► cache hit? ─► yes: reuse
+               │ no
+               ▼
+           strict parser ─► passes checks? ─► yes: use it, cache it
+               │ fails
+               ▼
+           LLM API (timeout 4–5 s) ─► passes checks? ─► yes: use it, cache it
+                                         │ no / timeout
+                                         ▼
+                                   422 COMPILATION_FAILED
+```
+
+**The parser must know when it fails.** A wrong rule that the parser accepts is worse than a failure,
+because the LLM is never asked. So the parser rejects (→ LLM) when:
+1. **Any word is left over** after parsing. Every part of the sentence must be accounted for. No guessing.
+2. A fact phrase matches **zero or more than one** keyword.
+3. Structure is off: not exactly one decision, invalid reason, freeze on a non-DECLINE rule,
+   stop/continue not stated (RL 1.7 says it is always said).
+
+**Phrase list (the "huge list"):** outcome words, the boundary words (`X or more`, `at least X`, `X or less`,
+`no more than X`, `more than X`, `less than X`), not/missing words, list words, grouping words
+(`both … and …`, `either … or …`, `all of these:`, `any one of these:`, `it is not the case that …`), enum
+plain words (`sent by RTGS`, `elderly customers`, `aged 60 or more`), and a phrase entry for every built-in fact
+and feature in `contract/keywords.ts`. All from RL 1.7 and RL 2.
+
+**LLM fallback rules:**
+- Prompt contains the keyword table + RL 1.7 conventions; output is JSON only, temperature 0.
+- Its output goes through the **same checks** as the parser (only `event.*` or table keywords, valid enums).
+- Something the table does not define (RL 1.1, on purpose, e.g. "a risk score") → a placeholder fact name
+  that resolves to MISSING. **Never** 422 for this, and never guess the nearest keyword.
+- One call per failed rule, all **in parallel**, hard timeout **4–5 s**, no retry chains.
+- API key only from an environment variable (never in the repo).
+- **Log every fallback.** Each one shows a phrase missing from the parser's list: add it.
+
+**Cache by rule text** so a repeated text (same rule in a later `RULES_UPDATE`, duplicate delivery) never recompiles.
+
+### 5.2 The 8-second budget (per `/decide` request)
+
+Everything counts: network both ways, waiting in the night's queue, waiting for a missing seq
+(max `gap_timeout_ms` = 1.5 s), and rule compilation. Features + rules + ledger take milliseconds.
+Worst case ≈ 1.5 s gap wait + 4–5 s LLM fallback + network, so:
+- LLM timeout 4–5 s, parallel calls, no retry chains.
+- Never wait longer than `gap_timeout_ms` for a missing event.
+- Deploy in a region close to Bangladesh (Singapore).
+- No heavy synchronous work: all nights share one Node process.
 
 ---
 
