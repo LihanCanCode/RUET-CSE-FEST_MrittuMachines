@@ -77,7 +77,8 @@ const AGE_BANDS: Readonly<Record<string, string>> = {
 const IMPLICITS: Implicit[] = [
   {
     cue: /\b(never (been )?paid( (them|this payee|that payee|it))?( before)?|new payee|payee is new|first time (they|the customer) (pay|paid))\b/,
-    absorb: /\b(transfer|payment|payee|going|goes|sent|paid|whom|that|who|to|and)\b/g,
+    // "the payee is someone this customer has never paid before"
+    absorb: /\b(transfer|payment|payee|going|goes|sent|paid|whom|that|who|to|and|someone|somebody)\b/g,
     leaf: () => ({ fact: 'counterparty.is_new', op: 'eq', value: true }),
   },
   {
