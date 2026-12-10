@@ -35,11 +35,13 @@ text → runtime cache → parser (sure + valid?) ─► done            (~1 ms)
 ## Configuration (environment variables)
 | Variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | — (required for the fallback) | Gemini key. Locally in `.env` (git-ignored); on the host as an env var |
-| `GEMINI_MODELS` | `gemini-2.5-flash,gemini-3.5-flash` | Asked in parallel; first valid answer wins |
-| `LLM_TIMEOUT_MS` | `5500` | Hard limit per call |
+| `GEMINI_API_KEYS` | — | Comma-separated keys (one per teammate project = one free quota each). Locally in `.env` (git-ignored); on the host as an env var |
+| `GEMINI_API_KEY` | — | A single key; added to the pool. At least one of the two is needed for the fallback |
+| `GEMINI_MODELS` | `gemini-2.5-flash,gemini-2.5-flash-lite` | Every key x model pair is a slot. Attempts alternate model, each on another key |
+| `LLM_TIMEOUT_MS` | `6500` | Whole LLM step for one rule, all attempts included (8 s request limit) |
+| `LLM_HEDGE_MS` | `2000` | No answer yet: race the next slot. A 429 / 503 / error moves on at once; a 429 slot rests for Google's retry delay |
 | `LLM_THINKING_BUDGET` | `512` | Thinking for 2.5 models (0 is faster but measured less accurate) |
-| `RULES_LOG` | on | `off` silences the per-rule log lines |
+| `RULES_LOG` | on | `off` silences the log lines: one per compiled rule (`rule-compile`) and one per LLM call (`llm-call`: model, key number, outcome, ms; never the key) |
 
 ## Tests
 - `npm test`: evaluator, engine, validator, **parser on the 3 official Night 0 texts**, on `test/rules.paraphrase.ts` (mixed phrasings) and on `test/rules.features.ts` (every feature and built-in fact at least once). Both sets are team-written, not official.

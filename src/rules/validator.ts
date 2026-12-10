@@ -71,7 +71,9 @@ function isScalar(v: unknown): boolean {
 function valueFitsOp(op: Op, value: unknown): boolean {
   switch (op) {
     case 'gt': case 'gte': case 'lt': case 'lte':
-      return typeof value === 'number' && Number.isInteger(value);
+      // RL strict types: 'at least the string "10000"' is a legal rule that never matches
+      // (the evaluator returns false for a non-number), so any scalar is accepted here.
+      return typeof value === 'number' ? Number.isInteger(value) : isScalar(value);
     case 'in': case 'not_in':
       return Array.isArray(value) && value.every(isScalar);
     case 'contains_any':
