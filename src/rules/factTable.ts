@@ -201,4 +201,8 @@ export const FILLER = new Set([
   'times', 'time', 'number', 'how', 'many', 'count', 'current', 'own', 'its', 'he', 'she', 'his', 'her',
   'during', 'within', 'over', 'last', 'latest', 'most', 'recent', 'taka', 'tk', 'night',
   'among', 'across', 'per', 'into', 'any', 'all', 'there', 'happened', 'when', 'value',
+  // Motion verbs ("transfers from 3 accounts went to the same payee") carry no keyword property.
+  'went', 'go', 'goes', 'gone', 'came', 'come', 'reached', 'arrived', 'received',
+  // "N days ago, counted on a calendar in Dhaka" restates how days are counted (RL keyword table).
+  'counted', 'calendar', 'dhaka',
 ]);
