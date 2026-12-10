@@ -196,8 +196,10 @@ function parseExplicit(text: string, strings: string[], hints: FactHints): Condi
   const readings: Condition[] = [];
   for (const pat of OP_PATTERNS) {
     for (const m of allMatches(pat.re, text)) {
-      const factPhrase = trimPunct(text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length));
       const unit = pat.value === 'num' ? (m[2] ?? '') : '';
+      // "3 days ago or less": the "days ago" belongs to the fact ("first paid this payee ... days ago").
+      const ago = / ago$/.test(unit) ? unit : '';
+      const factPhrase = trimPunct(text.slice(0, m.index) + ago + ' ' + text.slice(m.index + m[0].length));
       const fact = matchFact(factPhrase, { ...hints, minutes: hints.minutes || /minute|mins?\b/.test(unit) });
       if (!fact) continue;
       const value = valueFor(pat, m, fact, strings);
@@ -217,18 +219,27 @@ function valueFor(pat: OpPattern, m: RegExpExecArray, fact: string, strings: str
   }
 }
 
-/** One leaf text -> condition, or null when not exactly one reading is certain. */
-export function parseLeaf(raw: string, strings: string[]): Condition | null {
-  const text = trimPunct(raw).replace(/^(that|whether) /, '');
-  const implicit = parseImplicit(text);
-
+/** Every certain reading of one leaf text: explicit, explicit with a feature's own filter cut out, implicit. */
+function readingsOf(text: string, strings: string[]): Condition[] {
   const readings: Condition[] = [...parseExplicit(text, strings, {})];
   for (const own of OWN_FILTERS) {
     if (!own.re.test(text) || !own.context.test(text)) continue;
     const cut = trimPunct(text.replace(own.re, ' ').replace(/\s+/g, ' '));
     readings.push(...parseExplicit(cut, strings, { filter: own.filter }));
   }
+  const implicit = parseImplicit(text);
   if (implicit) readings.push(implicit);
+  return readings;
+}
+
+/** One leaf text -> condition, or null when not exactly one reading is certain. */
+export function parseLeaf(raw: string, strings: string[]): Condition | null {
+  const text = trimPunct(raw);
+  // A leading "that"/"whether" may be a list marker or part of the fact ("whether the payee is new"):
+  // read both ways; disagreeing readings make the leaf unsure.
+  const stripped = text.replace(/^(that|whether) /, '');
+  const readings = readingsOf(stripped, strings);
+  if (stripped !== text) readings.push(...readingsOf(text, strings));
 
   const distinct = new Map(readings.map((r) => [JSON.stringify(r), r]));
   return distinct.size === 1 ? [...distinct.values()][0]! : null;

@@ -92,7 +92,7 @@ const INCLUDE_RE =
   /\b(including|counting|together with) (this|the current)( one| event| payment| transfer| cash-?out| card payment| transaction)?\b|\b(this|the current) (one|event|payment|transfer|transaction|cash-?out|card payment) (included|counts|counted|too|as well)\b/;
 const EXCLUDE_RE =
   /\b(not counting|excluding|without counting|apart from|besides|other than) (this|the current)( one| event| payment| transfer| cash-?out| card payment| transaction)?\b/;
-const SUM_RE = /\b(total|sum|combined|altogether|added up|add up)( amount| value)?( of)?\b|\bamounts? (added up|in total|combined)\b/;
+const SUM_RE = /\b(total|sum|combined|altogether|added up|add up)( amounts?| values?)?( of)?( amounts?)?\b|\bamounts? (added up|in total|combined)\b/;
 const MAX_RE = /\b(largest|biggest|highest|maximum|max)( single)?( amount| value)?( of| among)?\b/;
 const MINS_RE = /\bminutes? (since|ago|have passed|has passed)\b|\bhow (long|many minutes) ago\b|\bsince\b/;
 const NEW_PAYEE_RE = /\bto (new )?payees? (that |whom |who )?(they|the customer|this customer|it) (have|has|had) never paid( before)?\b|\bto new payees\b|\bwhose payee (was|is) new\b/;
@@ -189,7 +189,9 @@ function matchDirect(phrase: string): string | null {
 /** Fact phrase -> keyword, or null if not exactly one keyword fits. */
 export function matchFact(phrase: string, hints: FactHints = {}): string | null {
   const feature = matchFeature(phrase, hints);
-  const direct = hints.minutes || hints.filter ? null : matchDirect(phrase);
+  // Under a minutes unit only a minutes built-in may match directly (e.g. mins_since_beneficiary_add).
+  const raw = hints.filter ? null : matchDirect(phrase);
+  const direct = raw && hints.minutes && !raw.includes('mins') ? null : raw;
   if (feature && direct && feature !== direct) return null;
   return feature ?? direct;
 }

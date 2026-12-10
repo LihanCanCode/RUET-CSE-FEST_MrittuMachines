@@ -8,6 +8,7 @@ import { checkRule, compileText } from '../src/rules/compiler.js';
 import { parseRule } from '../src/rules/parser.js';
 import { GOLD } from './rules.gold.js';
 import { PARAPHRASES } from './rules.paraphrase.js';
+import { FEATURE_PARAPHRASES } from './rules.features.js';
 
 const lookupOf = (facts: Record<string, FactValue>) => (k: string): FactValue => facts[k];
 
@@ -170,6 +171,27 @@ describe('parser (no LLM)', () => {
       return r.sure && JSON.stringify(r.rule) === JSON.stringify(c.expected);
     }).length;
     expect(solved / PARAPHRASES.length).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('never accepts a wrong translation on the feature coverage set', () => {
+    for (const c of FEATURE_PARAPHRASES) {
+      const r = parseRule(c.text);
+      const accepted = r.sure && r.rule !== null && checkRule(c.text, r.rule).length === 0;
+      if (accepted) expect(r.rule, c.text).toEqual(c.expected);
+    }
+  });
+
+  it('solves at least 90% of the feature coverage set without the LLM', () => {
+    const solved = FEATURE_PARAPHRASES.filter((c) => {
+      const r = parseRule(c.text);
+      return r.sure && JSON.stringify(r.rule) === JSON.stringify(c.expected);
+    }).length;
+    expect(solved / FEATURE_PARAPHRASES.length).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('is unsure (not wrong) when "this one" inclusion is not stated and both versions exist', () => {
+    const text = "If the combined amount of the account's outgoing payments in the 30 minutes before this one is at least 80000 Taka, hold it for the analysts as an account takeover and keep checking the rest.";
+    expect(parseRule(text).sure).toBe(false);
   });
 
   it('is unsure (not wrong) about a fact the keyword table does not define', () => {
