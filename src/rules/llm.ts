@@ -1,8 +1,8 @@
 /**
  * Owner: Member 2 (Rules).
- * Stage 7: LLM fallback (Gemini REST API). Used only when the parser is unsure or fails.
- * Key: GEMINI_API_KEY from the environment (.env locally, hosting env vars in production).
- * Never put the key in source code.
+ * Stage 7: LLM fallback (Gemini REST API, Groq as backup). Used only when the parser is unsure or fails.
+ * Keys: GEMINI_API_KEYS / GEMINI_API_KEY and GROQ_API_KEYS / GROQ_API_KEY from the environment
+ * (.env locally, hosting env vars in production). Never put a key in source code.
  */
 import type { CoreRule } from './types.js';
 import { BUILTIN_DOCS, EVENT_FIELD_DOCS, FEATURE_DOCS } from './keywordDocs.js';
@@ -15,8 +15,10 @@ try {
 }
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const MODELS = (process.env.GEMINI_MODELS ?? 'gemini-2.5-flash,gemini-2.5-flash-lite')
-  .split(',').map((m) => m.trim()).filter(Boolean);
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const MODELS = csv(process.env.GEMINI_MODELS ?? 'gemini-2.5-flash,gemini-2.5-flash-lite');
+/** Groq free tier: about 8000 tokens a minute per model, so about 2 rule compiles a minute: a backup. */
+const GROQ_MODELS = csv(process.env.GROQ_MODELS ?? 'openai/gpt-oss-120b');
 /** Whole LLM step, all attempts included (keeps the 8 s request budget). */
 const TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS ?? 6500);
 /** No answer after this long: start one more slot in parallel (hedged request). */
@@ -26,45 +28,59 @@ const DEFAULT_COOLDOWN_MS = 30_000;
 /** Rest for a slot whose key is rejected (invalid, disabled, no access to the model). */
 const BAD_KEY_COOLDOWN_MS = 10 * 60_000;
 
-/**
- * Keys: GEMINI_API_KEYS (comma-separated, one per teammate project) and/or GEMINI_API_KEY.
- * Free-tier limits are per project and model, so every key x model pair is its own quota "slot".
- */
-function loadKeys(): string[] {
-  const list = (process.env.GEMINI_API_KEYS ?? '').split(',');
-  list.push(process.env.GEMINI_API_KEY ?? '');
-  return [...new Set(list.map((k) => k.trim()).filter(Boolean))];
+function csv(value: string): string[] {
+  return value.split(',').map((v) => v.trim()).filter(Boolean);
 }
 
+/**
+ * Keys: <NAME>_API_KEYS (comma-separated, one per teammate project) and/or <NAME>_API_KEY.
+ * Free-tier limits are per project and model, so every key x model pair is its own quota "slot".
+ */
+function loadKeys(name: 'GEMINI' | 'GROQ'): string[] {
+  const list = csv(process.env[`${name}_API_KEYS`] ?? '');
+  list.push((process.env[`${name}_API_KEY`] ?? '').trim());
+  return [...new Set(list.filter(Boolean))];
+}
+
+type Provider = 'gemini' | 'groq';
+
 interface Slot {
+  provider: Provider;
   key: string;
   model: string;
   /** Epoch ms until which this slot is resting (rate-limited or rejected). */
   coolUntil: number;
 }
 
-const KEYS = loadKeys();
+const KEYS = loadKeys('GEMINI');
+const GROQ_KEYS = loadKeys('GROQ');
 /** Model-major: every key of the first model, then every key of the next model. */
-const SLOTS: Slot[] = MODELS.flatMap((model) => KEYS.map((key) => ({ key, model, coolUntil: 0 })));
+const SLOTS: Slot[] = MODELS.flatMap((model) => KEYS.map((key) => ({ provider: 'gemini' as const, key, model, coolUntil: 0 })));
+const GROQ_SLOTS: Slot[] = GROQ_MODELS.flatMap((model) =>
+  GROQ_KEYS.map((key) => ({ provider: 'groq' as const, key, model, coolUntil: 0 })));
 let turn = 0;
 
 export function llmAvailable(): boolean {
-  return SLOTS.length > 0;
+  return SLOTS.length + GROQ_SLOTS.length > 0;
 }
 
 /**
  * Try order for one request: models ALTERNATE (an overloaded model is slow on every key, so the backup
  * must be the other model), each attempt on a different key; the starting key rotates per request.
- * Covers every key x model pair once. Resting slots go last.
+ * Groq goes SECOND: Gemini (tested on every night) answers first, and Groq (about 0.5 s) takes over when
+ * Gemini fails or is still silent at the hedge. Covers every slot once. Resting slots go last.
  */
 function slotOrder(now: number): Slot[] {
-  const start = turn++ % KEYS.length;
-  const ordered: Slot[] = [];
-  for (let i = 0; i < KEYS.length; i++) {
-    for (let m = 0; m < MODELS.length; m++) {
-      ordered.push(SLOTS[m * KEYS.length + ((start + i + m) % KEYS.length)]!);
+  const gemini: Slot[] = [];
+  if (KEYS.length > 0) {
+    const start = turn++ % KEYS.length;
+    for (let i = 0; i < KEYS.length; i++) {
+      for (let m = 0; m < MODELS.length; m++) {
+        gemini.push(SLOTS[m * KEYS.length + ((start + i + m) % KEYS.length)]!);
+      }
     }
   }
+  const ordered = [...gemini.slice(0, 1), ...GROQ_SLOTS, ...gemini.slice(1)];
   const ready = ordered.filter((s) => s.coolUntil <= now);
   return ready.length > 0 ? ready : [...ordered].sort((a, b) => a.coolUntil - b.coolUntil);
 }
@@ -79,7 +95,7 @@ export async function llmTranslate(
   hint: string | undefined,
   accept: (raw: unknown) => boolean,
 ): Promise<unknown | null> {
-  if (SLOTS.length === 0) return null;
+  if (!llmAvailable()) return null;
   const prompt = buildUserPrompt(text, hint);
   const deadline = Date.now() + TIMEOUT_MS;
   const firstPass = slotOrder(Date.now());
@@ -116,7 +132,7 @@ export async function llmTranslate(
       hedge = setTimeout(launch, HEDGE_MS);
       void callSlot(slot, prompt, deadline, abort.signal).then((raw) => {
         running--;
-        if (raw !== null && accept(raw)) finish(raw);
+        if (raw !== null && safeAccept(accept, raw)) finish(raw);
         else launch();
       });
     };
@@ -125,12 +141,22 @@ export async function llmTranslate(
   });
 }
 
+/** A checker that throws on a malformed answer rejects it; an escaped error would crash the server. */
+function safeAccept(accept: (raw: unknown) => boolean, raw: unknown): boolean {
+  try {
+    return accept(raw);
+  } catch {
+    return false;
+  }
+}
+
 /** One request to one key x model, with one log line (model, key NUMBER, outcome, ms; never the key). */
 async function callSlot(slot: Slot, prompt: string, deadline: number, cancel: AbortSignal): Promise<unknown | null> {
   const started = Date.now();
   const { raw, outcome } = await requestSlot(slot, prompt, deadline, cancel);
   if (process.env.RULES_LOG !== 'off') {
-    const line = { at: 'llm-call', model: slot.model, key: KEYS.indexOf(slot.key) + 1, outcome, ms: Date.now() - started };
+    const keyNumber = (slot.provider === 'groq' ? GROQ_KEYS : KEYS).indexOf(slot.key) + 1;
+    const line = { at: 'llm-call', model: slot.model, key: keyNumber, outcome, ms: Date.now() - started };
     process.stderr.write(`${JSON.stringify(line)}\n`);
   }
   return raw;
@@ -143,28 +169,18 @@ async function requestSlot(
   const remaining = deadline - Date.now();
   if (remaining <= 0) return { raw: null, outcome: 'no-time' };
   try {
-    const res = await fetch(`${API_BASE}/${slot.model}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': slot.key },
-      signal: AbortSignal.any([cancel, AbortSignal.timeout(remaining)]),
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', ...thinkingConfig(slot.model) },
-      }),
-    });
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(remaining)]);
+    const res = slot.provider === 'groq' ? await postGroq(slot, prompt, signal) : await postGemini(slot, prompt, signal);
     if (res.status === 429) {
       slot.coolUntil = Date.now() + (await retryDelayMs(res));
       return { raw: null, outcome: '429' };
     }
-    if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+    if (isRejectedKey(slot.provider, res.status)) {
       slot.coolUntil = Date.now() + BAD_KEY_COOLDOWN_MS;
       return { raw: null, outcome: String(res.status) };
     }
     if (!res.ok) return { raw: null, outcome: String(res.status) };
-    const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const parts = data.candidates?.[0]?.content?.parts ?? [];
-    const out = parts.map((p) => p.text ?? '').join('').trim();
+    const out = await answerText(slot.provider, res);
     return out ? { raw: JSON.parse(out) as unknown, outcome: 'ok' } : { raw: null, outcome: 'empty' };
   } catch (err) {
     // Timeout, cancelled because a faster slot won, network error, or non-JSON answer.
@@ -173,8 +189,58 @@ async function requestSlot(
   }
 }
 
-/** "retryDelay": "17s" from a 429 body; DEFAULT_COOLDOWN_MS when absent. */
+function postGemini(slot: Slot, prompt: string, signal: AbortSignal): Promise<Response> {
+  return fetch(`${API_BASE}/${slot.model}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': slot.key },
+    signal,
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', ...thinkingConfig(slot.model) },
+    }),
+  });
+}
+
+/** Groq speaks the OpenAI chat API; JSON mode guarantees a parseable object. */
+function postGroq(slot: Slot, prompt: string, signal: AbortSignal): Promise<Response> {
+  const reasoning = slot.model.startsWith('openai/gpt-oss')
+    ? { reasoning_effort: process.env.GROQ_REASONING_EFFORT ?? 'low' }
+    : {};
+  return fetch(GROQ_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${slot.key}` },
+    signal,
+    body: JSON.stringify({
+      model: slot.model,
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: prompt }],
+      ...reasoning,
+    }),
+  });
+}
+
+/** A rejected key or model rests long. Groq 400 is about this one answer (e.g. invalid JSON), not the key. */
+function isRejectedKey(provider: Provider, status: number): boolean {
+  if (status === 401 || status === 403 || status === 404) return true;
+  return provider === 'gemini' && status === 400;
+}
+
+async function answerText(provider: Provider, res: Response): Promise<string> {
+  if (provider === 'groq') {
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    return (data.choices?.[0]?.message?.content ?? '').trim();
+  }
+  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  return parts.map((p) => p.text ?? '').join('').trim();
+}
+
+/** Groq "retry-after" header or Google "retryDelay": "17s" from a 429 body; DEFAULT_COOLDOWN_MS when absent. */
 async function retryDelayMs(res: Response): Promise<number> {
+  const header = Number.parseFloat(res.headers.get('retry-after') ?? '');
+  if (Number.isFinite(header)) return Math.ceil(header * 1000);
   try {
     const body = (await res.json()) as { error?: { details?: { retryDelay?: string }[] } };
     const delay = body.error?.details?.find((d) => d.retryDelay)?.retryDelay;
