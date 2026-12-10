@@ -163,4 +163,17 @@ export const FEATURE_PARAPHRASES: { text: string; expected: CoreRule }[] = [
     expected: ato('txn.geo_is_home', 'eq', false) },
   { text: 'If the transaction did not happen in the customer\'s home city or district' + HOLD_ATO,
     expected: ato('txn.geo_is_home', 'eq', false) },
+
+  // ---------- regressions found by the teammates' corpus (were WRONG, now must stay right) ----------
+  // A Taka value with a window and no measure word is a sum, never a count.
+  { text: 'If the account has already sent at least 20000 Taka in outgoing payments in the 15 minutes before this one' + HOLD_MULE,
+    expected: mule('f.out_sum_15m', 'gte', 20000) },
+  // "true"/"false" never goes on a text field such as event.customer.home_geo.
+  { text: 'If whether it is made in the customer\'s home city or district is false' + HOLD_ATO,
+    expected: ato('txn.geo_is_home', 'eq', false) },
+  // An either/or arm never swallows a following ", and ..." list.
+  { text: 'If either the amount is more than 5000 Taka or it\'s sent by NPSB, and the payee is new, and the customer is a student customer' + HOLD_SCAM,
+    expected: out('HOLD', 'SOCIAL_ENGINEERING_SCAM', false, false, { all: [
+      { any: [leaf('event.amount', 'gt', 5000), leaf('event.rail', 'eq', 'NPSB')] },
+      leaf('counterparty.is_new', 'eq', true), leaf('event.customer.segment', 'eq', 'STUDENT')] }) },
 ];

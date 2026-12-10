@@ -8,6 +8,11 @@ import { matchFact, tokens, type FactHints } from './factMatch.js';
 import { FILLER, type Filter } from './factTable.js';
 import { placeholderIndex, trimPunct } from './normalize.js';
 
+/** The yes/no facts of the keyword table. */
+const BOOLEAN_FACTS = new Set([
+  'event.success', 'txn.geo_is_home', 'counterparty.is_new', 'counterparty.confirmed_fraud',
+]);
+
 const NUM = '(-?\\d+)';
 const UNIT = '((?: (?:taka|tk|minutes?|mins?|days?|hours?|percent))(?: ago)?)?';
 
@@ -200,10 +205,17 @@ function parseExplicit(text: string, strings: string[], hints: FactHints): Condi
       // "3 days ago or less": the "days ago" belongs to the fact ("first paid this payee ... days ago").
       const ago = / ago$/.test(unit) ? unit : '';
       const factPhrase = trimPunct(text.slice(0, m.index) + ago + ' ' + text.slice(m.index + m[0].length));
-      const fact = matchFact(factPhrase, { ...hints, minutes: hints.minutes || /minute|mins?\b/.test(unit) });
+      const fact = matchFact(factPhrase, {
+        ...hints,
+        minutes: hints.minutes || /minute|mins?\b/.test(unit),
+        money: /\b(taka|tk)\b/.test(unit),
+      });
       if (!fact) continue;
       const value = valueFor(pat, m, fact, strings);
-      if (value !== undefined) readings.push({ fact, op: pat.op, value });
+      if (value === undefined) continue;
+      // A bare true/false only fits a yes/no fact ("the number 1" stays allowed: it is spelled out).
+      if (typeof value === 'boolean' && !BOOLEAN_FACTS.has(fact)) continue;
+      readings.push({ fact, op: pat.op, value });
     }
   }
   return readings;

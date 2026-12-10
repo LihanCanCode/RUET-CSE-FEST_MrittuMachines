@@ -15,6 +15,8 @@ export interface FactHints {
   minutes?: boolean;
   /** A feature's own number filter was cut out before operator parsing. */
   filter?: Filter;
+  /** The comparison value carried a money unit ("Taka"): never a count, distinct count or minutes. */
+  money?: boolean;
 }
 
 interface Props {
@@ -131,7 +133,14 @@ function extractProps(p: Phrase, hints: FactHints): Props | null {
   if (p.take(MINS_RE).length > 0 || hints.minutes) measures.push('minsSince');
   if (props.measure) measures.push(props.measure);
   if (new Set(measures).size > 1) return null;
-  props.measure = measures[0] ?? (props.window !== null ? 'count' : null);
+  const stated = measures[0];
+  if (hints.money) {
+    // "sent 20000 Taka in outgoing payments in the 15 minutes before" = a sum, never a count.
+    if (stated && stated !== 'sum' && stated !== 'max') return null;
+    props.measure = stated ?? (props.window !== null ? 'sum' : null);
+  } else {
+    props.measure = stated ?? (props.window !== null ? 'count' : null);
+  }
 
   for (const [re, key] of KEYS) {
     if (p.take(re).length === 0) continue;
