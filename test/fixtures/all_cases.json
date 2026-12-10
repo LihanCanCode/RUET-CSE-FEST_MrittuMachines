@@ -6732,6 +6732,3948 @@
    ]
   },
   {
+   "night": "T10-windows-counts",
+   "covers": [
+    "f.out_count_{10,15,20,25,30}m, f.out_cnt_60m, f.out_sum_{15,30,60,90}m, f.out_sum_30m_inc (current counts), f.tr_max_60m (null when none), f.mins_since_out",
+    "window boundary: event exactly W minutes earlier counts (seq 3 at 22:05:00 for seq 7 at 22:15:00); W minutes + 1 s earlier does not (seq 3 for seq 8 at 22:15:01)",
+    "INSUFFICIENT_FUNDS decline (seq 9, 900000) still enters history: counts in out_count and its amount in out_sum",
+    "other account's transfer (seq 5, A-102) never counts for A-101",
+    "multi-match HOLD rules with different reasons"
+   ],
+   "path": "main",
+   "lost": [],
+   "waves": [],
+   "rules_compiled": {
+    "R-1": [
+     {
+      "id": "R-WIN-1",
+      "when": {
+       "fact": "f.out_count_10m",
+       "op": "gte",
+       "value": 3
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "MULE_ACTIVITY",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-WIN-2",
+      "when": {
+       "any": [
+        {
+         "fact": "f.out_count_15m",
+         "op": "gte",
+         "value": 6
+        },
+        {
+         "fact": "f.out_count_20m",
+         "op": "gte",
+         "value": 7
+        },
+        {
+         "fact": "f.out_count_25m",
+         "op": "gte",
+         "value": 8
+        },
+        {
+         "fact": "f.out_count_30m",
+         "op": "gte",
+         "value": 9
+        },
+        {
+         "fact": "f.out_cnt_60m",
+         "op": "gte",
+         "value": 10
+        }
+       ]
+      },
+      "then": {
+       "decision": "DECLINE",
+       "reason": "CARD_TESTING",
+       "freeze": false
+      },
+      "stop": true
+     },
+     {
+      "id": "R-WIN-3",
+      "when": {
+       "any": [
+        {
+         "fact": "f.out_sum_15m",
+         "op": "gte",
+         "value": 40000
+        },
+        {
+         "fact": "f.out_sum_30m",
+         "op": "gte",
+         "value": 60000
+        },
+        {
+         "fact": "f.out_sum_30m_inc",
+         "op": "gte",
+         "value": 100000
+        },
+        {
+         "fact": "f.out_sum_60m",
+         "op": "gte",
+         "value": 150000
+        },
+        {
+         "fact": "f.out_sum_90m",
+         "op": "gte",
+         "value": 200000
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "SOCIAL_ENGINEERING_SCAM",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-WIN-4",
+      "when": {
+       "all": [
+        {
+         "fact": "f.tr_max_60m",
+         "op": "gte",
+         "value": 20000
+        },
+        {
+         "fact": "f.mins_since_out",
+         "op": "lte",
+         "value": 1
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "DORMANT_REACTIVATION",
+       "freeze": false
+      },
+      "stop": false
+     }
+    ]
+   },
+   "deliveries": [
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 1,
+      "type": "SESSION_START",
+      "ts": "2026-12-10T22:00:00+06:00",
+      "received_at": "2026-12-10T22:00:00+06:00",
+      "config": {
+       "night_start": "2026-12-10T22:00:00+06:00",
+       "night_end": "2026-12-11T04:00:00+06:00",
+       "hold_capacity_per_hour": 20,
+       "gap_timeout_ms": 1500,
+       "accounts": [
+        {
+         "account_id": "A-101",
+         "customer_id": "C-101",
+         "balance": 500000
+        },
+        {
+         "account_id": "A-102",
+         "customer_id": "C-102",
+         "balance": 100000
+        }
+       ],
+       "rules": {
+        "version": "R-1",
+        "default": {
+         "decision": "APPROVE",
+         "reason": "NONE"
+        },
+        "rules": [
+         {
+          "id": "R-WIN-1",
+          "priority": 10,
+          "enabled": true,
+          "text": "If the account has made 3 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, hold it for the analysts as mule activity, and keep checking the rest."
+         },
+         {
+          "id": "R-WIN-2",
+          "priority": 20,
+          "enabled": true,
+          "text": "Decline it as card testing and don't check any further rules when any one of these is true: the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 15 minutes before this one is 6 or more; the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 20 minutes before this one is 7 or more; the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 25 minutes before this one is 8 or more; the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 30 minutes before this one is 9 or more; the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 60 minutes before this one is 10 or more."
+         },
+         {
+          "id": "R-WIN-3",
+          "priority": 30,
+          "enabled": true,
+          "text": "Hold it for the analysts as a social engineering scam, and keep checking the rest, when any one of these is true: the total amount of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 15 minutes before this one is 40000 Taka or more; the total amount of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 30 minutes before this one is 60000 Taka or more; the total amount of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 30 minutes before this one, including this one, is 100000 Taka or more; the total amount of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 60 minutes before this one is 150000 Taka or more; the total amount of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from the account in the 90 minutes before this one is 200000 Taka or more."
+         },
+         {
+          "id": "R-WIN-4",
+          "priority": 40,
+          "enabled": true,
+          "text": "If both the largest transfer from the account in the 60 minutes before this one is 20000 Taka or more and the account's latest outgoing payment (a transfer, MFS cash-out, card payment or bill payment) was 1 minute ago or less, hold it as a dormant reactivation, and keep checking the rest."
+         }
+        ]
+       }
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_START: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 2,
+      "type": "LOGIN",
+      "ts": "2026-12-10T22:01:00+06:00",
+      "received_at": "2026-12-10T22:01:01+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "success": true
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 3,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:05:00+06:00",
+      "received_at": "2026-12-10T22:05:01+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 10000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1001",
+       "bank": "Sonali Bank",
+       "name": "Karim Traders",
+       "first_seen": "2026-01-15"
+      },
+      "memo": "rent"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 490000,
+      "facts": {
+       "f.out_count_10m": 0,
+       "f.out_count_15m": 0,
+       "f.out_count_20m": 0,
+       "f.out_count_25m": 0,
+       "f.out_count_30m": 0,
+       "f.out_cnt_60m": 0,
+       "f.out_sum_15m": 0,
+       "f.out_sum_30m": 0,
+       "f.out_sum_30m_inc": 10000,
+       "f.out_sum_60m": 0,
+       "f.out_sum_90m": 0,
+       "f.tr_max_60m": null,
+       "f.mins_since_out": null
+      },
+      "explanation": "APPROVE (default); facts: f.out_count_10m=0, f.out_count_15m=0, f.out_count_20m=0, f.out_count_25m=0, f.out_count_30m=0, f.out_cnt_60m=0, f.out_sum_15m=0, f.out_sum_30m=0, f.out_sum_30m_inc=10000, f.out_sum_60m=0, f.out_sum_90m=0, f.tr_max_60m=null, f.mins_since_out=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 500000 - 10000 = 490000. f.out_count_10m=0 [21:55:00..22:05:00]: none; f.out_count_15m=0 [21:50:00..22:05:00]: none; f.out_count_20m=0 [21:45:00..22:05:00]: none; f.out_count_25m=0 [21:40:00..22:05:00]: none; f.out_count_30m=0 [21:35:00..22:05:00]: none; f.out_cnt_60m=0 [21:05:00..22:05:00]: none; f.out_sum_15m=0 [21:50:00..22:05:00]: none; f.out_sum_30m=0 [21:35:00..22:05:00]: none; f.out_sum_30m_inc=10000 [21:35:00..22:05:00]: current; f.out_sum_60m=0 [21:05:00..22:05:00]: none; f.out_sum_90m=0 [20:35:00..22:05:00]: none; f.tr_max_60m=null [21:05:00..22:05:00]: none; f.mins_since_out=null none earlier"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 4,
+      "type": "BILL_PAY",
+      "ts": "2026-12-10T22:10:00+06:00",
+      "received_at": "2026-12-10T22:10:01+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 2000,
+      "biller_category": "ELECTRICITY"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 488000,
+      "facts": {
+       "f.out_count_10m": 1,
+       "f.out_count_15m": 1,
+       "f.out_count_20m": 1,
+       "f.out_count_25m": 1,
+       "f.out_count_30m": 1,
+       "f.out_cnt_60m": 1,
+       "f.out_sum_15m": 10000,
+       "f.out_sum_30m": 10000,
+       "f.out_sum_30m_inc": 12000,
+       "f.out_sum_60m": 10000,
+       "f.out_sum_90m": 10000,
+       "f.tr_max_60m": 10000,
+       "f.mins_since_out": 5
+      },
+      "explanation": "APPROVE (default); facts: f.out_count_10m=1, f.out_count_15m=1, f.out_count_20m=1, f.out_count_25m=1, f.out_count_30m=1, f.out_cnt_60m=1, f.out_sum_15m=10000, f.out_sum_30m=10000, f.out_sum_30m_inc=12000, f.out_sum_60m=10000, f.out_sum_90m=10000, f.tr_max_60m=10000, f.mins_since_out=5."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 490000 - 2000 = 488000. f.out_count_10m=1 [22:00:00..22:10:00]: seq 3@22:05:00; f.out_count_15m=1 [21:55:00..22:10:00]: seq 3@22:05:00; f.out_count_20m=1 [21:50:00..22:10:00]: seq 3@22:05:00; f.out_count_25m=1 [21:45:00..22:10:00]: seq 3@22:05:00; f.out_count_30m=1 [21:40:00..22:10:00]: seq 3@22:05:00; f.out_cnt_60m=1 [21:10:00..22:10:00]: seq 3@22:05:00; f.out_sum_15m=10000 [21:55:00..22:10:00]: seq 3@22:05:00; f.out_sum_30m=10000 [21:40:00..22:10:00]: seq 3@22:05:00; f.out_sum_30m_inc=12000 [21:40:00..22:10:00]: seq 3@22:05:00, current; f.out_sum_60m=10000 [21:10:00..22:10:00]: seq 3@22:05:00; f.out_sum_90m=10000 [20:40:00..22:10:00]: seq 3@22:05:00; f.tr_max_60m=10000 [21:10:00..22:10:00]: seq 3@22:05:00; f.mins_since_out=5 latest seq 3@22:05:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 5,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:12:00+06:00",
+      "received_at": "2026-12-10T22:12:01+06:00",
+      "customer": {
+       "id": "C-102",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Khulna",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-102",
+      "amount": 30000,
+      "rail": "NPSB",
+      "device_id": "D-OTHER",
+      "geo": "Khulna",
+      "counterparty": {
+       "account_id": "X-1002",
+       "bank": "Sonali Bank",
+       "name": "Hasan Electronics",
+       "first_seen": "2025-11-02"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 70000,
+      "facts": {
+       "f.out_count_10m": 0,
+       "f.out_count_15m": 0,
+       "f.out_count_20m": 0,
+       "f.out_count_25m": 0,
+       "f.out_count_30m": 0,
+       "f.out_cnt_60m": 0,
+       "f.out_sum_15m": 0,
+       "f.out_sum_30m": 0,
+       "f.out_sum_30m_inc": 30000,
+       "f.out_sum_60m": 0,
+       "f.out_sum_90m": 0,
+       "f.tr_max_60m": null,
+       "f.mins_since_out": null
+      },
+      "explanation": "APPROVE (default); facts: f.out_count_10m=0, f.out_count_15m=0, f.out_count_20m=0, f.out_count_25m=0, f.out_count_30m=0, f.out_cnt_60m=0, f.out_sum_15m=0, f.out_sum_30m=0, f.out_sum_30m_inc=30000, f.out_sum_60m=0, f.out_sum_90m=0, f.tr_max_60m=null, f.mins_since_out=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 100000 - 30000 = 70000. f.out_count_10m=0 [22:02:00..22:12:00]: none; f.out_count_15m=0 [21:57:00..22:12:00]: none; f.out_count_20m=0 [21:52:00..22:12:00]: none; f.out_count_25m=0 [21:47:00..22:12:00]: none; f.out_count_30m=0 [21:42:00..22:12:00]: none; f.out_cnt_60m=0 [21:12:00..22:12:00]: none; f.out_sum_15m=0 [21:57:00..22:12:00]: none; f.out_sum_30m=0 [21:42:00..22:12:00]: none; f.out_sum_30m_inc=30000 [21:42:00..22:12:00]: current; f.out_sum_60m=0 [21:12:00..22:12:00]: none; f.out_sum_90m=0 [20:42:00..22:12:00]: none; f.tr_max_60m=null [21:12:00..22:12:00]: none; f.mins_since_out=null none earlier"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 6,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:14:00+06:00",
+      "received_at": "2026-12-10T22:14:01+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 1500,
+      "card_id": "K-101",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 486500,
+      "facts": {
+       "f.out_count_10m": 2,
+       "f.out_count_15m": 2,
+       "f.out_count_20m": 2,
+       "f.out_count_25m": 2,
+       "f.out_count_30m": 2,
+       "f.out_cnt_60m": 2,
+       "f.out_sum_15m": 12000,
+       "f.out_sum_30m": 12000,
+       "f.out_sum_30m_inc": 13500,
+       "f.out_sum_60m": 12000,
+       "f.out_sum_90m": 12000,
+       "f.tr_max_60m": 10000,
+       "f.mins_since_out": 4
+      },
+      "explanation": "APPROVE (default); facts: f.out_count_10m=2, f.out_count_15m=2, f.out_count_20m=2, f.out_count_25m=2, f.out_count_30m=2, f.out_cnt_60m=2, f.out_sum_15m=12000, f.out_sum_30m=12000, f.out_sum_30m_inc=13500, f.out_sum_60m=12000, f.out_sum_90m=12000, f.tr_max_60m=10000, f.mins_since_out=4."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 488000 - 1500 = 486500. f.out_count_10m=2 [22:04:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_count_15m=2 [21:59:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_count_20m=2 [21:54:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_count_25m=2 [21:49:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_count_30m=2 [21:44:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_cnt_60m=2 [21:14:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_sum_15m=12000 [21:59:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_sum_30m=12000 [21:44:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_sum_30m_inc=13500 [21:44:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00, current; f.out_sum_60m=12000 [21:14:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.out_sum_90m=12000 [20:44:00..22:14:00]: seq 3@22:05:00, seq 4@22:10:00; f.tr_max_60m=10000 [21:14:00..22:14:00]: seq 3@22:05:00; f.mins_since_out=4 latest seq 4@22:10:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 7,
+      "type": "MFS_CASHOUT",
+      "ts": "2026-12-10T22:15:00+06:00",
+      "received_at": "2026-12-10T22:15:01+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 5000,
+      "agent_id": "AG-1",
+      "geo": "Rajshahi"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-WIN-1"
+      ],
+      "actions": [],
+      "balance_after": 481500,
+      "facts": {
+       "f.out_count_10m": 3,
+       "f.out_count_15m": 3,
+       "f.out_count_20m": 3,
+       "f.out_count_25m": 3,
+       "f.out_count_30m": 3,
+       "f.out_cnt_60m": 3,
+       "f.out_sum_15m": 13500,
+       "f.out_sum_30m": 13500,
+       "f.out_sum_30m_inc": 18500,
+       "f.out_sum_60m": 13500,
+       "f.out_sum_90m": 13500,
+       "f.tr_max_60m": 10000,
+       "f.mins_since_out": 1
+      },
+      "explanation": "HOLD by R-WIN-1; facts: f.out_count_10m=3, f.out_count_15m=3, f.out_count_20m=3, f.out_count_25m=3, f.out_count_30m=3, f.out_cnt_60m=3, f.out_sum_15m=13500, f.out_sum_30m=13500, f.out_sum_30m_inc=18500, f.out_sum_60m=13500, f.out_sum_90m=13500, f.tr_max_60m=10000, f.mins_since_out=1."
+     },
+     "note": "matched R-WIN-1; HOLD; balance 486500 - 5000 = 481500. f.out_count_10m=3 [22:05:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_count_15m=3 [22:00:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_count_20m=3 [21:55:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_count_25m=3 [21:50:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_count_30m=3 [21:45:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_cnt_60m=3 [21:15:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_sum_15m=13500 [22:00:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_sum_30m=13500 [21:45:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_sum_30m_inc=18500 [21:45:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, current; f.out_sum_60m=13500 [21:15:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.out_sum_90m=13500 [20:45:00..22:15:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00; f.tr_max_60m=10000 [21:15:00..22:15:00]: seq 3@22:05:00; f.mins_since_out=1 latest seq 6@22:14:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 8,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:15:01+06:00",
+      "received_at": "2026-12-10T22:15:02+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 20000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1002",
+       "bank": "Sonali Bank",
+       "name": "Hasan Electronics",
+       "first_seen": "2025-11-02"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-WIN-1"
+      ],
+      "actions": [],
+      "balance_after": 461500,
+      "facts": {
+       "f.out_count_10m": 3,
+       "f.out_count_15m": 4,
+       "f.out_count_20m": 4,
+       "f.out_count_25m": 4,
+       "f.out_count_30m": 4,
+       "f.out_cnt_60m": 4,
+       "f.out_sum_15m": 18500,
+       "f.out_sum_30m": 18500,
+       "f.out_sum_30m_inc": 38500,
+       "f.out_sum_60m": 18500,
+       "f.out_sum_90m": 18500,
+       "f.tr_max_60m": 10000,
+       "f.mins_since_out": 0
+      },
+      "explanation": "HOLD by R-WIN-1; facts: f.out_count_10m=3, f.out_count_15m=4, f.out_count_20m=4, f.out_count_25m=4, f.out_count_30m=4, f.out_cnt_60m=4, f.out_sum_15m=18500, f.out_sum_30m=18500, f.out_sum_30m_inc=38500, f.out_sum_60m=18500, f.out_sum_90m=18500, f.tr_max_60m=10000, f.mins_since_out=0."
+     },
+     "note": "matched R-WIN-1; HOLD; balance 481500 - 20000 = 461500. f.out_count_10m=3 [22:05:01..22:15:01]: seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_count_15m=4 [22:00:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_count_20m=4 [21:55:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_count_25m=4 [21:50:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_count_30m=4 [21:45:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_cnt_60m=4 [21:15:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_sum_15m=18500 [22:00:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_sum_30m=18500 [21:45:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_sum_30m_inc=38500 [21:45:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, current; f.out_sum_60m=18500 [21:15:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.out_sum_90m=18500 [20:45:01..22:15:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00; f.tr_max_60m=10000 [21:15:01..22:15:01]: seq 3@22:05:00; f.mins_since_out=0 latest seq 7@22:15:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 9,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:16:00+06:00",
+      "received_at": "2026-12-10T22:16:01+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 900000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1001",
+       "bank": "Sonali Bank",
+       "name": "Karim Traders",
+       "first_seen": "2026-01-15"
+      },
+      "memo": "too big"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "INSUFFICIENT_FUNDS"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 461500,
+      "explanation": "Available 461500 < amount 900000."
+     },
+     "note": "available 461500 < 900000 -> step 3 (still enters history)"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 10,
+      "type": "BILL_PAY",
+      "ts": "2026-12-10T22:16:30+06:00",
+      "received_at": "2026-12-10T22:16:31+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 25000,
+      "biller_category": "GAS"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "MULE_ACTIVITY",
+       "CARD_TESTING"
+      ],
+      "matched_rules": [
+       "R-WIN-1",
+       "R-WIN-2"
+      ],
+      "actions": [],
+      "balance_after": 461500,
+      "facts": {
+       "f.out_count_10m": 5,
+       "f.out_count_15m": 6,
+       "f.out_count_20m": 6,
+       "f.out_count_25m": 6,
+       "f.out_count_30m": 6,
+       "f.out_cnt_60m": 6,
+       "f.out_sum_15m": 938500,
+       "f.out_sum_30m": 938500,
+       "f.out_sum_30m_inc": 963500,
+       "f.out_sum_60m": 938500,
+       "f.out_sum_90m": 938500,
+       "f.tr_max_60m": 900000,
+       "f.mins_since_out": 0
+      },
+      "explanation": "DECLINE by R-WIN-1, R-WIN-2; facts: f.out_count_10m=5, f.out_count_15m=6, f.out_count_20m=6, f.out_count_25m=6, f.out_count_30m=6, f.out_cnt_60m=6, f.out_sum_15m=938500, f.out_sum_30m=938500, f.out_sum_30m_inc=963500, f.out_sum_60m=938500, f.out_sum_90m=938500, f.tr_max_60m=900000, f.mins_since_out=0."
+     },
+     "note": "matched R-WIN-1, R-WIN-2; DECLINE; balance 461500 unchanged. f.out_count_10m=5 [22:06:30..22:16:30]: seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_count_15m=6 [22:01:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_count_20m=6 [21:56:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_count_25m=6 [21:51:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_count_30m=6 [21:46:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_cnt_60m=6 [21:16:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_sum_15m=938500 [22:01:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_sum_30m=938500 [21:46:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_sum_30m_inc=963500 [21:46:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, current; f.out_sum_60m=938500 [21:16:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.out_sum_90m=938500 [20:46:30..22:16:30]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00; f.tr_max_60m=900000 [21:16:30..22:16:30]: seq 3@22:05:00, seq 8@22:15:01, seq 9@22:16:00; f.mins_since_out=0 latest seq 9@22:16:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 11,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:20:00+06:00",
+      "received_at": "2026-12-10T22:20:01+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 3000,
+      "card_id": "K-101",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "MULE_ACTIVITY",
+       "CARD_TESTING"
+      ],
+      "matched_rules": [
+       "R-WIN-1",
+       "R-WIN-2"
+      ],
+      "actions": [],
+      "balance_after": 461500,
+      "facts": {
+       "f.out_count_10m": 6,
+       "f.out_count_15m": 7,
+       "f.out_count_20m": 7,
+       "f.out_count_25m": 7,
+       "f.out_count_30m": 7,
+       "f.out_cnt_60m": 7,
+       "f.out_sum_15m": 963500,
+       "f.out_sum_30m": 963500,
+       "f.out_sum_30m_inc": 966500,
+       "f.out_sum_60m": 963500,
+       "f.out_sum_90m": 963500,
+       "f.tr_max_60m": 900000,
+       "f.mins_since_out": 3
+      },
+      "explanation": "DECLINE by R-WIN-1, R-WIN-2; facts: f.out_count_10m=6, f.out_count_15m=7, f.out_count_20m=7, f.out_count_25m=7, f.out_count_30m=7, f.out_cnt_60m=7, f.out_sum_15m=963500, f.out_sum_30m=963500, f.out_sum_30m_inc=966500, f.out_sum_60m=963500, f.out_sum_90m=963500, f.tr_max_60m=900000, f.mins_since_out=3."
+     },
+     "note": "matched R-WIN-1, R-WIN-2; DECLINE; balance 461500 unchanged. f.out_count_10m=6 [22:10:00..22:20:00]: seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_count_15m=7 [22:05:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_count_20m=7 [22:00:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_count_25m=7 [21:55:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_count_30m=7 [21:50:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_cnt_60m=7 [21:20:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_sum_15m=963500 [22:05:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_sum_30m=963500 [21:50:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_sum_30m_inc=966500 [21:50:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, current; f.out_sum_60m=963500 [21:20:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.out_sum_90m=963500 [20:50:00..22:20:00]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30; f.tr_max_60m=900000 [21:20:00..22:20:00]: seq 3@22:05:00, seq 8@22:15:01, seq 9@22:16:00; f.mins_since_out=3 latest seq 10@22:16:30"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 12,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:35:01+06:00",
+      "received_at": "2026-12-10T22:35:02+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 12000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1001",
+       "bank": "Sonali Bank",
+       "name": "Karim Traders",
+       "first_seen": "2026-01-15"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "SOCIAL_ENGINEERING_SCAM"
+      ],
+      "matched_rules": [
+       "R-WIN-3"
+      ],
+      "actions": [],
+      "balance_after": 449500,
+      "facts": {
+       "f.out_count_10m": 0,
+       "f.out_count_15m": 0,
+       "f.out_count_20m": 4,
+       "f.out_count_25m": 6,
+       "f.out_count_30m": 7,
+       "f.out_cnt_60m": 8,
+       "f.out_sum_15m": 0,
+       "f.out_sum_30m": 956500,
+       "f.out_sum_30m_inc": 968500,
+       "f.out_sum_60m": 966500,
+       "f.out_sum_90m": 966500,
+       "f.tr_max_60m": 900000,
+       "f.mins_since_out": 15
+      },
+      "explanation": "HOLD by R-WIN-3; facts: f.out_count_10m=0, f.out_count_15m=0, f.out_count_20m=4, f.out_count_25m=6, f.out_count_30m=7, f.out_cnt_60m=8, f.out_sum_15m=0, f.out_sum_30m=956500, f.out_sum_30m_inc=968500, f.out_sum_60m=966500, f.out_sum_90m=966500, f.tr_max_60m=900000, f.mins_since_out=15."
+     },
+     "note": "matched R-WIN-3; HOLD; balance 461500 - 12000 = 449500. f.out_count_10m=0 [22:25:01..22:35:01]: none; f.out_count_15m=0 [22:20:01..22:35:01]: none; f.out_count_20m=4 [22:15:01..22:35:01]: seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00; f.out_count_25m=6 [22:10:01..22:35:01]: seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00; f.out_count_30m=7 [22:05:01..22:35:01]: seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00; f.out_cnt_60m=8 [21:35:01..22:35:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00; f.out_sum_15m=0 [22:20:01..22:35:01]: none; f.out_sum_30m=956500 [22:05:01..22:35:01]: seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00; f.out_sum_30m_inc=968500 [22:05:01..22:35:01]: seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00, current; f.out_sum_60m=966500 [21:35:01..22:35:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00; f.out_sum_90m=966500 [21:05:01..22:35:01]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00; f.tr_max_60m=900000 [21:35:01..22:35:01]: seq 3@22:05:00, seq 8@22:15:01, seq 9@22:16:00; f.mins_since_out=15 latest seq 11@22:20:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 13,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:04:59+06:00",
+      "received_at": "2026-12-10T23:05:00+06:00",
+      "customer": {
+       "id": "C-101",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-101",
+      "amount": 8000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1002",
+       "bank": "Sonali Bank",
+       "name": "Hasan Electronics",
+       "first_seen": "2025-11-02"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "SOCIAL_ENGINEERING_SCAM"
+      ],
+      "matched_rules": [
+       "R-WIN-3"
+      ],
+      "actions": [],
+      "balance_after": 441500,
+      "facts": {
+       "f.out_count_10m": 0,
+       "f.out_count_15m": 0,
+       "f.out_count_20m": 0,
+       "f.out_count_25m": 0,
+       "f.out_count_30m": 1,
+       "f.out_cnt_60m": 9,
+       "f.out_sum_15m": 0,
+       "f.out_sum_30m": 12000,
+       "f.out_sum_30m_inc": 20000,
+       "f.out_sum_60m": 978500,
+       "f.out_sum_90m": 978500,
+       "f.tr_max_60m": 900000,
+       "f.mins_since_out": 29
+      },
+      "explanation": "HOLD by R-WIN-3; facts: f.out_count_10m=0, f.out_count_15m=0, f.out_count_20m=0, f.out_count_25m=0, f.out_count_30m=1, f.out_cnt_60m=9, f.out_sum_15m=0, f.out_sum_30m=12000, f.out_sum_30m_inc=20000, f.out_sum_60m=978500, f.out_sum_90m=978500, f.tr_max_60m=900000, f.mins_since_out=29."
+     },
+     "note": "matched R-WIN-3; HOLD; balance 449500 - 8000 = 441500. f.out_count_10m=0 [22:54:59..23:04:59]: none; f.out_count_15m=0 [22:49:59..23:04:59]: none; f.out_count_20m=0 [22:44:59..23:04:59]: none; f.out_count_25m=0 [22:39:59..23:04:59]: none; f.out_count_30m=1 [22:34:59..23:04:59]: seq 12@22:35:01; f.out_cnt_60m=9 [22:04:59..23:04:59]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00, seq 12@22:35:01; f.out_sum_15m=0 [22:49:59..23:04:59]: none; f.out_sum_30m=12000 [22:34:59..23:04:59]: seq 12@22:35:01; f.out_sum_30m_inc=20000 [22:34:59..23:04:59]: seq 12@22:35:01, current; f.out_sum_60m=978500 [22:04:59..23:04:59]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00, seq 12@22:35:01; f.out_sum_90m=978500 [21:34:59..23:04:59]: seq 3@22:05:00, seq 4@22:10:00, seq 6@22:14:00, seq 7@22:15:00, seq 8@22:15:01, seq 9@22:16:00, seq 10@22:16:30, seq 11@22:20:00, seq 12@22:35:01; f.tr_max_60m=900000 [22:04:59..23:04:59]: seq 3@22:05:00, seq 8@22:15:01, seq 9@22:16:00, seq 12@22:35:01; f.mins_since_out=29 latest seq 12@22:35:01"
+    },
+    {
+     "event": {
+      "session_id": "S-T10",
+      "seq": 14,
+      "type": "SESSION_END",
+      "ts": "2026-12-10T23:30:00+06:00",
+      "received_at": "2026-12-10T23:30:00+06:00"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_END: ACK, stored in history"
+    }
+   ]
+  },
+  {
+   "night": "T11-login-device-features",
+   "covers": [
+    "f.failed_logins_{20,30,45,60}m, f.failed_25m (25 is its own keyword), f.mins_since_fail, f.mins_since_login",
+    "f.devices_60m (distinct devices of earlier logins), f.dev_fail_30m (same device), f.dev_people_60m (two customers on D-112), f.dev_big_60m (transfers >= 10000 on the same device)",
+    "f.mins_since_device_change, f.new_device, f.mins_since_reset, f.last_reset_method (latest of two resets), f.mins_since_sim_swap",
+    "f.cust_amt_60m: transfers contribute amounts, logins have none and are skipped",
+    "minutes rounded down: 9 min 59 s -> 9; MFS cash-out has no device_id so device features are null on it",
+    "freeze by R-LG-3 then ACCOUNT_FROZEN"
+   ],
+   "path": "main",
+   "lost": [],
+   "waves": [],
+   "rules_compiled": {
+    "R-1": [
+     {
+      "id": "R-LG-1",
+      "when": {
+       "any": [
+        {
+         "fact": "f.failed_logins_20m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.failed_25m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.failed_logins_30m",
+         "op": "gte",
+         "value": 4
+        },
+        {
+         "fact": "f.failed_logins_45m",
+         "op": "gte",
+         "value": 4
+        },
+        {
+         "fact": "f.failed_logins_60m",
+         "op": "gte",
+         "value": 5
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "ACCOUNT_TAKEOVER",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-LG-2",
+      "when": {
+       "any": [
+        {
+         "fact": "f.dev_people_60m",
+         "op": "gte",
+         "value": 2
+        },
+        {
+         "fact": "f.devices_60m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.dev_fail_30m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.dev_big_60m",
+         "op": "gte",
+         "value": 2
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "MULE_ACTIVITY",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-LG-3",
+      "when": {
+       "all": [
+        {
+         "fact": "f.mins_since_reset",
+         "op": "lte",
+         "value": 30
+        },
+        {
+         "fact": "f.last_reset_method",
+         "op": "eq",
+         "value": "CALL_CENTER"
+        },
+        {
+         "fact": "f.mins_since_sim_swap",
+         "op": "lte",
+         "value": 60
+        }
+       ]
+      },
+      "then": {
+       "decision": "DECLINE",
+       "reason": "SOCIAL_ENGINEERING_SCAM",
+       "freeze": true
+      },
+      "stop": true
+     },
+     {
+      "id": "R-LG-4",
+      "when": {
+       "all": [
+        {
+         "fact": "f.mins_since_device_change",
+         "op": "lte",
+         "value": 15
+        },
+        {
+         "fact": "f.new_device",
+         "op": "in",
+         "value": [
+          "D-113"
+         ]
+        },
+        {
+         "fact": "f.cust_amt_60m",
+         "op": "gte",
+         "value": 20000
+        },
+        {
+         "any": [
+          {
+           "fact": "f.mins_since_login",
+           "op": "lte",
+           "value": 5
+          },
+          {
+           "fact": "f.mins_since_fail",
+           "op": "lte",
+           "value": 5
+          }
+         ]
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "DORMANT_REACTIVATION",
+       "freeze": false
+      },
+      "stop": false
+     }
+    ]
+   },
+   "deliveries": [
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 1,
+      "type": "SESSION_START",
+      "ts": "2026-12-10T22:00:00+06:00",
+      "received_at": "2026-12-10T22:00:00+06:00",
+      "config": {
+       "night_start": "2026-12-10T22:00:00+06:00",
+       "night_end": "2026-12-11T04:00:00+06:00",
+       "hold_capacity_per_hour": 5,
+       "gap_timeout_ms": 1500,
+       "accounts": [
+        {
+         "account_id": "A-111",
+         "customer_id": "C-111",
+         "balance": 300000
+        },
+        {
+         "account_id": "A-112",
+         "customer_id": "C-112",
+         "balance": 50000
+        }
+       ],
+       "rules": {
+        "version": "R-1",
+        "default": {
+         "decision": "APPROVE",
+         "reason": "NONE"
+        },
+        "rules": [
+         {
+          "id": "R-LG-1",
+          "priority": 10,
+          "enabled": true,
+          "text": "Hold it for the analysts as an account takeover, and keep checking the rest, when any one of these is true: the customer failed to log in 3 or more times in the 20 minutes before this event; the customer failed to log in 3 or more times in the 25 minutes before this event; the customer failed to log in 4 or more times in the 30 minutes before this event; the customer failed to log in 4 or more times in the 45 minutes before this event; the customer failed to log in 5 or more times in the 60 minutes before this event."
+         },
+         {
+          "id": "R-LG-2",
+          "priority": 20,
+          "enabled": true,
+          "text": "If any one of these is true: 2 or more different customers tried to log in or made transfers on the same device in the 60 minutes before this one; the customer tried to log in from 3 or more different devices in the 60 minutes before this one; the same device had 3 or more failed logins in the 30 minutes before this one; the same device made 2 or more transfers or MFS cash-outs of 10000 Taka or more in the 60 minutes before this one, then hold it for the analysts as mule activity, and keep checking the rest."
+         },
+         {
+          "id": "R-LG-3",
+          "priority": 30,
+          "enabled": true,
+          "text": "If three things come together: the customer's password was reset 30 minutes ago or less, the method of their latest password reset is \"CALL_CENTER\", and their SIM was swapped 60 minutes ago or less, decline it as a social engineering scam, freeze the account, and don't check any further rules."
+         },
+         {
+          "id": "R-LG-4",
+          "priority": 40,
+          "enabled": true,
+          "text": "Hold it as a dormant reactivation, and keep checking the rest, when all of these are true: the customer's latest device change was 15 minutes ago or less; the new device of that latest device change is one of these: \"D-113\"; the total amount of the customer's transfers or logins in the 60 minutes before this one is 20000 Taka or more; either the customer's latest successful login was 5 minutes ago or less or their latest failed login was 5 minutes ago or less."
+         }
+        ]
+       }
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_START: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 2,
+      "type": "LOGIN",
+      "ts": "2026-12-10T22:02:00+06:00",
+      "received_at": "2026-12-10T22:02:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-111",
+      "geo": "Rajshahi",
+      "success": true
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 3,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:05:00+06:00",
+      "received_at": "2026-12-10T22:05:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-111",
+      "amount": 15000,
+      "rail": "NPSB",
+      "device_id": "D-111",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1101",
+       "bank": "Sonali Bank",
+       "name": "Karim Traders",
+       "first_seen": "2026-01-15"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 285000,
+      "facts": {
+       "f.failed_logins_20m": 0,
+       "f.failed_25m": 0,
+       "f.failed_logins_30m": 0,
+       "f.failed_logins_45m": 0,
+       "f.failed_logins_60m": 0,
+       "f.dev_people_60m": 1,
+       "f.devices_60m": 1,
+       "f.dev_fail_30m": 0,
+       "f.dev_big_60m": 0,
+       "f.mins_since_reset": null,
+       "f.last_reset_method": null,
+       "f.mins_since_sim_swap": null,
+       "f.mins_since_device_change": null,
+       "f.new_device": null,
+       "f.cust_amt_60m": 0,
+       "f.mins_since_login": 3,
+       "f.mins_since_fail": null
+      },
+      "explanation": "APPROVE (default); facts: f.failed_logins_20m=0, f.failed_25m=0, f.failed_logins_30m=0, f.failed_logins_45m=0, f.failed_logins_60m=0, f.dev_people_60m=1, f.devices_60m=1, f.dev_fail_30m=0, f.dev_big_60m=0, f.mins_since_reset=null, f.last_reset_method=null, f.mins_since_sim_swap=null, f.mins_since_device_change=null, f.new_device=null, f.cust_amt_60m=0, f.mins_since_login=3, f.mins_since_fail=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 300000 - 15000 = 285000. f.failed_logins_20m=0 [21:45:00..22:05:00]: none; f.failed_25m=0 [21:40:00..22:05:00]: none; f.failed_logins_30m=0 [21:35:00..22:05:00]: none; f.failed_logins_45m=0 [21:20:00..22:05:00]: none; f.failed_logins_60m=0 [21:05:00..22:05:00]: none; f.dev_people_60m=1 [21:05:00..22:05:00]: seq 2@22:02:00; f.devices_60m=1 [21:05:00..22:05:00]: seq 2@22:02:00; f.dev_fail_30m=0 [21:35:00..22:05:00]: none; f.dev_big_60m=0 [21:05:00..22:05:00]: none; f.mins_since_reset=null none earlier; f.last_reset_method=null none earlier; f.mins_since_sim_swap=null none earlier; f.mins_since_device_change=null none earlier; f.new_device=null none earlier; f.cust_amt_60m=0 [21:05:00..22:05:00]: seq 2@22:02:00; f.mins_since_login=3 latest seq 2@22:02:00; f.mins_since_fail=null none earlier"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 4,
+      "type": "LOGIN",
+      "ts": "2026-12-10T22:10:00+06:00",
+      "received_at": "2026-12-10T22:10:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-111",
+      "geo": "Rajshahi",
+      "success": false
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 5,
+      "type": "LOGIN",
+      "ts": "2026-12-10T22:20:00+06:00",
+      "received_at": "2026-12-10T22:20:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-112",
+      "geo": "Rajshahi",
+      "success": false
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 6,
+      "type": "LOGIN",
+      "ts": "2026-12-10T22:21:00+06:00",
+      "received_at": "2026-12-10T22:21:01+06:00",
+      "customer": {
+       "id": "C-112",
+       "segment": "STUDENT",
+       "age_band": "18-25",
+       "avg_monthly_out": 8000,
+       "home_geo": "Dhaka",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-112",
+      "geo": "Rajshahi",
+      "success": true
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 7,
+      "type": "LOGIN",
+      "ts": "2026-12-10T22:30:01+06:00",
+      "received_at": "2026-12-10T22:30:02+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-112",
+      "geo": "Rajshahi",
+      "success": false
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 8,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:40:00+06:00",
+      "received_at": "2026-12-10T22:40:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-111",
+      "amount": 12000,
+      "rail": "NPSB",
+      "device_id": "D-112",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1102",
+       "bank": "Sonali Bank",
+       "name": "Bkash Agent Shop",
+       "first_seen": "2026-03-03"
+      },
+      "memo": "shop"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-LG-2"
+      ],
+      "actions": [],
+      "balance_after": 273000,
+      "facts": {
+       "f.failed_logins_20m": 2,
+       "f.failed_25m": 2,
+       "f.failed_logins_30m": 3,
+       "f.failed_logins_45m": 3,
+       "f.failed_logins_60m": 3,
+       "f.dev_people_60m": 2,
+       "f.devices_60m": 2,
+       "f.dev_fail_30m": 2,
+       "f.dev_big_60m": 0,
+       "f.mins_since_reset": null,
+       "f.last_reset_method": null,
+       "f.mins_since_sim_swap": null,
+       "f.mins_since_device_change": null,
+       "f.new_device": null,
+       "f.cust_amt_60m": 15000,
+       "f.mins_since_login": 38,
+       "f.mins_since_fail": 9
+      },
+      "explanation": "HOLD by R-LG-2; facts: f.failed_logins_20m=2, f.failed_25m=2, f.failed_logins_30m=3, f.failed_logins_45m=3, f.failed_logins_60m=3, f.dev_people_60m=2, f.devices_60m=2, f.dev_fail_30m=2, f.dev_big_60m=0, f.mins_since_reset=null, f.last_reset_method=null, f.mins_since_sim_swap=null, f.mins_since_device_change=null, f.new_device=null, f.cust_amt_60m=15000, f.mins_since_login=38, f.mins_since_fail=9."
+     },
+     "note": "matched R-LG-2; HOLD; balance 285000 - 12000 = 273000. f.failed_logins_20m=2 [22:20:00..22:40:00]: seq 5@22:20:00, seq 7@22:30:01; f.failed_25m=2 [22:15:00..22:40:00]: seq 5@22:20:00, seq 7@22:30:01; f.failed_logins_30m=3 [22:10:00..22:40:00]: seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01; f.failed_logins_45m=3 [21:55:00..22:40:00]: seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01; f.failed_logins_60m=3 [21:40:00..22:40:00]: seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01; f.dev_people_60m=2 [21:40:00..22:40:00]: seq 5@22:20:00, seq 6@22:21:00, seq 7@22:30:01; f.devices_60m=2 [21:40:00..22:40:00]: seq 2@22:02:00, seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01; f.dev_fail_30m=2 [22:10:00..22:40:00]: seq 5@22:20:00, seq 7@22:30:01; f.dev_big_60m=0 [21:40:00..22:40:00]: none; f.mins_since_reset=null none earlier; f.last_reset_method=null none earlier; f.mins_since_sim_swap=null none earlier; f.mins_since_device_change=null none earlier; f.new_device=null none earlier; f.cust_amt_60m=15000 [21:40:00..22:40:00]: seq 2@22:02:00, seq 3@22:05:00, seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01; f.mins_since_login=38 latest seq 2@22:02:00; f.mins_since_fail=9 latest seq 7@22:30:01"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 9,
+      "type": "DEVICE_CHANGE",
+      "ts": "2026-12-10T22:41:00+06:00",
+      "received_at": "2026-12-10T22:41:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "old_device_id": "D-111",
+      "new_device_id": "D-113"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "DEVICE_CHANGE: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 10,
+      "type": "LOGIN",
+      "ts": "2026-12-10T22:42:00+06:00",
+      "received_at": "2026-12-10T22:42:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-113",
+      "geo": "Rajshahi",
+      "success": false
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 11,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T22:46:30+06:00",
+      "received_at": "2026-12-10T22:46:31+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-111",
+      "amount": 11000,
+      "rail": "NPSB",
+      "device_id": "D-112",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1101",
+       "bank": "Sonali Bank",
+       "name": "Karim Traders",
+       "first_seen": "2026-01-15"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "ACCOUNT_TAKEOVER",
+       "MULE_ACTIVITY",
+       "DORMANT_REACTIVATION"
+      ],
+      "matched_rules": [
+       "R-LG-1",
+       "R-LG-2",
+       "R-LG-4"
+      ],
+      "actions": [],
+      "balance_after": 262000,
+      "facts": {
+       "f.failed_logins_20m": 2,
+       "f.failed_25m": 2,
+       "f.failed_logins_30m": 3,
+       "f.failed_logins_45m": 4,
+       "f.failed_logins_60m": 4,
+       "f.dev_people_60m": 2,
+       "f.devices_60m": 3,
+       "f.dev_fail_30m": 2,
+       "f.dev_big_60m": 1,
+       "f.mins_since_reset": null,
+       "f.last_reset_method": null,
+       "f.mins_since_sim_swap": null,
+       "f.mins_since_device_change": 5,
+       "f.new_device": "D-113",
+       "f.cust_amt_60m": 27000,
+       "f.mins_since_login": 44,
+       "f.mins_since_fail": 4
+      },
+      "explanation": "HOLD by R-LG-1, R-LG-2, R-LG-4; facts: f.failed_logins_20m=2, f.failed_25m=2, f.failed_logins_30m=3, f.failed_logins_45m=4, f.failed_logins_60m=4, f.dev_people_60m=2, f.devices_60m=3, f.dev_fail_30m=2, f.dev_big_60m=1, f.mins_since_reset=null, f.last_reset_method=null, f.mins_since_sim_swap=null, f.mins_since_device_change=5, f.new_device=D-113, f.cust_amt_60m=27000, f.mins_since_login=44, f.mins_since_fail=4."
+     },
+     "note": "matched R-LG-1, R-LG-2, R-LG-4; HOLD; balance 273000 - 11000 = 262000. f.failed_logins_20m=2 [22:26:30..22:46:30]: seq 7@22:30:01, seq 10@22:42:00; f.failed_25m=2 [22:21:30..22:46:30]: seq 7@22:30:01, seq 10@22:42:00; f.failed_logins_30m=3 [22:16:30..22:46:30]: seq 5@22:20:00, seq 7@22:30:01, seq 10@22:42:00; f.failed_logins_45m=4 [22:01:30..22:46:30]: seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01, seq 10@22:42:00; f.failed_logins_60m=4 [21:46:30..22:46:30]: seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01, seq 10@22:42:00; f.dev_people_60m=2 [21:46:30..22:46:30]: seq 5@22:20:00, seq 6@22:21:00, seq 7@22:30:01, seq 8@22:40:00; f.devices_60m=3 [21:46:30..22:46:30]: seq 2@22:02:00, seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01, seq 10@22:42:00; f.dev_fail_30m=2 [22:16:30..22:46:30]: seq 5@22:20:00, seq 7@22:30:01; f.dev_big_60m=1 [21:46:30..22:46:30]: seq 8@22:40:00; f.mins_since_reset=null none earlier; f.last_reset_method=null none earlier; f.mins_since_sim_swap=null none earlier; f.mins_since_device_change=5 latest seq 9@22:41:00; f.new_device=D-113 latest seq 9@22:41:00; f.cust_amt_60m=27000 [21:46:30..22:46:30]: seq 2@22:02:00, seq 3@22:05:00, seq 4@22:10:00, seq 5@22:20:00, seq 7@22:30:01, seq 8@22:40:00, seq 10@22:42:00; f.mins_since_login=44 latest seq 2@22:02:00; f.mins_since_fail=4 latest seq 10@22:42:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 12,
+      "type": "PASSWORD_RESET",
+      "ts": "2026-12-10T22:50:00+06:00",
+      "received_at": "2026-12-10T22:50:01+06:00",
+      "customer": {
+       "id": "C-112",
+       "segment": "STUDENT",
+       "age_band": "18-25",
+       "avg_monthly_out": 8000,
+       "home_geo": "Dhaka",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-114",
+      "method": "SMS_OTP"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "PASSWORD_RESET: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 13,
+      "type": "PASSWORD_RESET",
+      "ts": "2026-12-10T22:52:00+06:00",
+      "received_at": "2026-12-10T22:52:01+06:00",
+      "customer": {
+       "id": "C-112",
+       "segment": "STUDENT",
+       "age_band": "18-25",
+       "avg_monthly_out": 8000,
+       "home_geo": "Dhaka",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-114",
+      "method": "CALL_CENTER"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "PASSWORD_RESET: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 14,
+      "type": "SIM_SWAP",
+      "ts": "2026-12-10T22:55:00+06:00",
+      "received_at": "2026-12-10T22:55:01+06:00",
+      "customer": {
+       "id": "C-112",
+       "segment": "STUDENT",
+       "age_band": "18-25",
+       "avg_monthly_out": 8000,
+       "home_geo": "Dhaka",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SIM_SWAP: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 15,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:05:00+06:00",
+      "received_at": "2026-12-10T23:05:01+06:00",
+      "customer": {
+       "id": "C-112",
+       "segment": "STUDENT",
+       "age_band": "18-25",
+       "avg_monthly_out": 8000,
+       "home_geo": "Dhaka",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-112",
+      "amount": 4000,
+      "rail": "NPSB",
+      "device_id": "D-114",
+      "geo": "Dhaka",
+      "counterparty": {
+       "account_id": "X-1103",
+       "bank": "Sonali Bank",
+       "name": "Mess Rent",
+       "first_seen": "2026-09-09"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "SOCIAL_ENGINEERING_SCAM"
+      ],
+      "matched_rules": [
+       "R-LG-3"
+      ],
+      "actions": [
+       {
+        "type": "FREEZE",
+        "account_id": "A-112"
+       }
+      ],
+      "balance_after": 50000,
+      "facts": {
+       "f.failed_logins_20m": 0,
+       "f.failed_25m": 0,
+       "f.failed_logins_30m": 0,
+       "f.failed_logins_45m": 0,
+       "f.failed_logins_60m": 0,
+       "f.dev_people_60m": 0,
+       "f.devices_60m": 1,
+       "f.dev_fail_30m": 0,
+       "f.dev_big_60m": 0,
+       "f.mins_since_reset": 13,
+       "f.last_reset_method": "CALL_CENTER",
+       "f.mins_since_sim_swap": 10,
+       "f.mins_since_device_change": null,
+       "f.new_device": null,
+       "f.cust_amt_60m": 0,
+       "f.mins_since_login": 44,
+       "f.mins_since_fail": null
+      },
+      "explanation": "DECLINE by R-LG-3; facts: f.failed_logins_20m=0, f.failed_25m=0, f.failed_logins_30m=0, f.failed_logins_45m=0, f.failed_logins_60m=0, f.dev_people_60m=0, f.devices_60m=1, f.dev_fail_30m=0, f.dev_big_60m=0, f.mins_since_reset=13, f.last_reset_method=CALL_CENTER, f.mins_since_sim_swap=10, f.mins_since_device_change=null, f.new_device=null, f.cust_amt_60m=0, f.mins_since_login=44, f.mins_since_fail=null."
+     },
+     "note": "matched R-LG-3; DECLINE; balance 50000 unchanged. f.failed_logins_20m=0 [22:45:00..23:05:00]: none; f.failed_25m=0 [22:40:00..23:05:00]: none; f.failed_logins_30m=0 [22:35:00..23:05:00]: none; f.failed_logins_45m=0 [22:20:00..23:05:00]: none; f.failed_logins_60m=0 [22:05:00..23:05:00]: none; f.dev_people_60m=0 [22:05:00..23:05:00]: none; f.devices_60m=1 [22:05:00..23:05:00]: seq 6@22:21:00; f.dev_fail_30m=0 [22:35:00..23:05:00]: none; f.dev_big_60m=0 [22:05:00..23:05:00]: none; f.mins_since_reset=13 latest seq 13@22:52:00; f.last_reset_method=CALL_CENTER latest seq 13@22:52:00; f.mins_since_sim_swap=10 latest seq 14@22:55:00; f.mins_since_device_change=null none earlier; f.new_device=null none earlier; f.cust_amt_60m=0 [22:05:00..23:05:00]: seq 6@22:21:00; f.mins_since_login=44 latest seq 6@22:21:00; f.mins_since_fail=null none earlier"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 16,
+      "type": "MFS_CASHOUT",
+      "ts": "2026-12-10T23:10:00+06:00",
+      "received_at": "2026-12-10T23:10:01+06:00",
+      "customer": {
+       "id": "C-112",
+       "segment": "STUDENT",
+       "age_band": "18-25",
+       "avg_monthly_out": 8000,
+       "home_geo": "Dhaka",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-112",
+      "amount": 1000,
+      "agent_id": "AG-7",
+      "geo": "Dhaka"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "ACCOUNT_FROZEN"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 50000,
+      "explanation": "Account A-112 is frozen."
+     },
+     "note": "A-112 frozen -> step 2"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 17,
+      "type": "LOGIN",
+      "ts": "2026-12-10T23:25:00+06:00",
+      "received_at": "2026-12-10T23:25:01+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "device_id": "D-113",
+      "geo": "Rajshahi",
+      "success": true
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "LOGIN: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 18,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:29:59+06:00",
+      "received_at": "2026-12-10T23:30:00+06:00",
+      "customer": {
+       "id": "C-111",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 50000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-111",
+      "amount": 3000,
+      "rail": "NPSB",
+      "device_id": "D-113",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1101",
+       "bank": "Sonali Bank",
+       "name": "Karim Traders",
+       "first_seen": "2026-01-15"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 259000,
+      "facts": {
+       "f.failed_logins_20m": 0,
+       "f.failed_25m": 0,
+       "f.failed_logins_30m": 0,
+       "f.failed_logins_45m": 0,
+       "f.failed_logins_60m": 2,
+       "f.dev_people_60m": 1,
+       "f.devices_60m": 2,
+       "f.dev_fail_30m": 0,
+       "f.dev_big_60m": 0,
+       "f.mins_since_reset": null,
+       "f.last_reset_method": null,
+       "f.mins_since_sim_swap": null,
+       "f.mins_since_device_change": 48,
+       "f.new_device": "D-113",
+       "f.cust_amt_60m": 23000,
+       "f.mins_since_login": 4,
+       "f.mins_since_fail": 47
+      },
+      "explanation": "APPROVE (default); facts: f.failed_logins_20m=0, f.failed_25m=0, f.failed_logins_30m=0, f.failed_logins_45m=0, f.failed_logins_60m=2, f.dev_people_60m=1, f.devices_60m=2, f.dev_fail_30m=0, f.dev_big_60m=0, f.mins_since_reset=null, f.last_reset_method=null, f.mins_since_sim_swap=null, f.mins_since_device_change=48, f.new_device=D-113, f.cust_amt_60m=23000, f.mins_since_login=4, f.mins_since_fail=47."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 262000 - 3000 = 259000. f.failed_logins_20m=0 [23:09:59..23:29:59]: none; f.failed_25m=0 [23:04:59..23:29:59]: none; f.failed_logins_30m=0 [22:59:59..23:29:59]: none; f.failed_logins_45m=0 [22:44:59..23:29:59]: none; f.failed_logins_60m=2 [22:29:59..23:29:59]: seq 7@22:30:01, seq 10@22:42:00; f.dev_people_60m=1 [22:29:59..23:29:59]: seq 10@22:42:00, seq 17@23:25:00; f.devices_60m=2 [22:29:59..23:29:59]: seq 7@22:30:01, seq 10@22:42:00, seq 17@23:25:00; f.dev_fail_30m=0 [22:59:59..23:29:59]: none; f.dev_big_60m=0 [22:29:59..23:29:59]: none; f.mins_since_reset=null none earlier; f.last_reset_method=null none earlier; f.mins_since_sim_swap=null none earlier; f.mins_since_device_change=48 latest seq 9@22:41:00; f.new_device=D-113 latest seq 9@22:41:00; f.cust_amt_60m=23000 [22:29:59..23:29:59]: seq 7@22:30:01, seq 8@22:40:00, seq 10@22:42:00, seq 11@22:46:30, seq 17@23:25:00; f.mins_since_login=4 latest seq 17@23:25:00; f.mins_since_fail=47 latest seq 10@22:42:00"
+    },
+    {
+     "event": {
+      "session_id": "S-T11",
+      "seq": 19,
+      "type": "SESSION_END",
+      "ts": "2026-12-10T23:40:00+06:00",
+      "received_at": "2026-12-10T23:40:00+06:00"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_END: ACK, stored in history"
+    }
+   ]
+  },
+  {
+   "night": "T12-card-mfs-features",
+   "covers": [
+    "f.card_30m, f.card_cnt_5m, f.card_count_10m, f.card_txn_15m, f.small_card_10m (amount at most 100) keyed by card_id: two cards K-121/K-122 on one account",
+    "f.card_max_30m (current not counted, null when none) vs f.card_max_120m (current counts)",
+    "f.agents_90m (distinct agents, current counts), f.cash_count_60m (by customer), f.cash_max_45m, f.cashouts_10m, f.bills_20m",
+    "txn.geo_is_home null on CARD_TXN/BILL_PAY (no geo), true/false on MFS_CASHOUT; card features null on non-card events"
+   ],
+   "path": "main",
+   "lost": [],
+   "waves": [],
+   "rules_compiled": {
+    "R-1": [
+     {
+      "id": "R-CD-1",
+      "when": {
+       "any": [
+        {
+         "fact": "f.small_card_10m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.card_cnt_5m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.card_count_10m",
+         "op": "gte",
+         "value": 4
+        },
+        {
+         "fact": "f.card_txn_15m",
+         "op": "gte",
+         "value": 5
+        },
+        {
+         "fact": "f.card_30m",
+         "op": "gte",
+         "value": 6
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "CARD_TESTING",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-CD-2",
+      "when": {
+       "any": [
+        {
+         "all": [
+          {
+           "fact": "f.card_max_30m",
+           "op": "lte",
+           "value": 100
+          },
+          {
+           "fact": "event.amount",
+           "op": "gte",
+           "value": 5000
+          }
+         ]
+        },
+        {
+         "fact": "f.card_max_120m",
+         "op": "gte",
+         "value": 20000
+        }
+       ]
+      },
+      "then": {
+       "decision": "DECLINE",
+       "reason": "ACCOUNT_TAKEOVER",
+       "freeze": false
+      },
+      "stop": true
+     },
+     {
+      "id": "R-CD-3",
+      "when": {
+       "any": [
+        {
+         "fact": "f.agents_90m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.cash_count_60m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.cashouts_10m",
+         "op": "gte",
+         "value": 2
+        },
+        {
+         "fact": "f.cash_max_45m",
+         "op": "gte",
+         "value": 20000
+        },
+        {
+         "fact": "f.bills_20m",
+         "op": "gte",
+         "value": 3
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "MULE_ACTIVITY",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-CD-4",
+      "when": {
+       "fact": "txn.geo_is_home",
+       "op": "eq",
+       "value": false
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "DORMANT_REACTIVATION",
+       "freeze": false
+      },
+      "stop": false
+     }
+    ]
+   },
+   "deliveries": [
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 1,
+      "type": "SESSION_START",
+      "ts": "2026-12-10T22:00:00+06:00",
+      "received_at": "2026-12-10T22:00:00+06:00",
+      "config": {
+       "night_start": "2026-12-10T22:00:00+06:00",
+       "night_end": "2026-12-11T04:00:00+06:00",
+       "hold_capacity_per_hour": 20,
+       "gap_timeout_ms": 1500,
+       "accounts": [
+        {
+         "account_id": "A-121",
+         "customer_id": "C-121",
+         "balance": 400000
+        }
+       ],
+       "rules": {
+        "version": "R-1",
+        "default": {
+         "decision": "APPROVE",
+         "reason": "NONE"
+        },
+        "rules": [
+         {
+          "id": "R-CD-1",
+          "priority": 10,
+          "enabled": true,
+          "text": "Hold it for the analysts as card testing, and keep checking the rest, when any one of these is true: the same card made 3 or more card payments of 100 Taka or less in the 10 minutes before this one; the same card made 3 or more card payments in the 5 minutes before this one; the same card made 4 or more card payments in the 10 minutes before this one; the same card made 5 or more card payments in the 15 minutes before this one; the same card made 6 or more card payments in the 30 minutes before this one."
+         },
+         {
+          "id": "R-CD-2",
+          "priority": 20,
+          "enabled": true,
+          "text": "If either both the largest earlier card payment of the same card in the 30 minutes before this one is 100 Taka or less and the amount is 5000 Taka or more, or the largest card payment of the same card in the 120 minutes before this one, counting this one, is 20000 Taka or more, then decline it as an account takeover and don't check any further rules."
+         },
+         {
+          "id": "R-CD-3",
+          "priority": 30,
+          "enabled": true,
+          "text": "If any one of these is true: the account's MFS cash-outs in the 90 minutes before this one, counting this one, were paid by 3 or more different agents; the customer made 3 or more MFS cash-outs in the 60 minutes before this one; the account made 2 or more MFS cash-outs in the 10 minutes before this one; the largest MFS cash-out of the account in the 45 minutes before this one is 20000 Taka or more; the account made 3 or more bill payments in the 20 minutes before this one, then hold it for the analysts as mule activity, and keep checking the rest."
+         },
+         {
+          "id": "R-CD-4",
+          "priority": 40,
+          "enabled": true,
+          "text": "If whether the event was made in the customer's home city or district is false, hold it as a dormant reactivation, and keep checking the rest."
+         }
+        ]
+       }
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_START: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 2,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:01:00+06:00",
+      "received_at": "2026-12-10T22:01:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 50,
+      "card_id": "K-121",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 399950,
+      "facts": {
+       "f.small_card_10m": 0,
+       "f.card_cnt_5m": 0,
+       "f.card_count_10m": 0,
+       "f.card_txn_15m": 0,
+       "f.card_30m": 0,
+       "f.card_max_30m": null,
+       "f.card_max_120m": 50,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "APPROVE (default); facts: f.small_card_10m=0, f.card_cnt_5m=0, f.card_count_10m=0, f.card_txn_15m=0, f.card_30m=0, f.card_max_30m=null, f.card_max_120m=50, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 400000 - 50 = 399950. f.small_card_10m=0 [21:51:00..22:01:00]: none; f.card_cnt_5m=0 [21:56:00..22:01:00]: none; f.card_count_10m=0 [21:51:00..22:01:00]: none; f.card_txn_15m=0 [21:46:00..22:01:00]: none; f.card_30m=0 [21:31:00..22:01:00]: none; f.card_max_30m=null [21:31:00..22:01:00]: none; f.card_max_120m=50 [20:01:00..22:01:00]: current; f.agents_90m=0 [20:31:00..22:01:00]: none; f.cash_count_60m=0 [21:01:00..22:01:00]: none; f.cashouts_10m=0 [21:51:00..22:01:00]: none; f.cash_max_45m=null [21:16:00..22:01:00]: none; f.bills_20m=0 [21:41:00..22:01:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 3,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:02:00+06:00",
+      "received_at": "2026-12-10T22:02:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 80,
+      "card_id": "K-121",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 399870,
+      "facts": {
+       "f.small_card_10m": 1,
+       "f.card_cnt_5m": 1,
+       "f.card_count_10m": 1,
+       "f.card_txn_15m": 1,
+       "f.card_30m": 1,
+       "f.card_max_30m": 50,
+       "f.card_max_120m": 80,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "APPROVE (default); facts: f.small_card_10m=1, f.card_cnt_5m=1, f.card_count_10m=1, f.card_txn_15m=1, f.card_30m=1, f.card_max_30m=50, f.card_max_120m=80, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 399950 - 80 = 399870. f.small_card_10m=1 [21:52:00..22:02:00]: seq 2@22:01:00; f.card_cnt_5m=1 [21:57:00..22:02:00]: seq 2@22:01:00; f.card_count_10m=1 [21:52:00..22:02:00]: seq 2@22:01:00; f.card_txn_15m=1 [21:47:00..22:02:00]: seq 2@22:01:00; f.card_30m=1 [21:32:00..22:02:00]: seq 2@22:01:00; f.card_max_30m=50 [21:32:00..22:02:00]: seq 2@22:01:00; f.card_max_120m=80 [20:02:00..22:02:00]: seq 2@22:01:00, current; f.agents_90m=0 [20:32:00..22:02:00]: none; f.cash_count_60m=0 [21:02:00..22:02:00]: none; f.cashouts_10m=0 [21:52:00..22:02:00]: none; f.cash_max_45m=null [21:17:00..22:02:00]: none; f.bills_20m=0 [21:42:00..22:02:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 4,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:03:00+06:00",
+      "received_at": "2026-12-10T22:03:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 100,
+      "card_id": "K-121",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 399770,
+      "facts": {
+       "f.small_card_10m": 2,
+       "f.card_cnt_5m": 2,
+       "f.card_count_10m": 2,
+       "f.card_txn_15m": 2,
+       "f.card_30m": 2,
+       "f.card_max_30m": 80,
+       "f.card_max_120m": 100,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "APPROVE (default); facts: f.small_card_10m=2, f.card_cnt_5m=2, f.card_count_10m=2, f.card_txn_15m=2, f.card_30m=2, f.card_max_30m=80, f.card_max_120m=100, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 399870 - 100 = 399770. f.small_card_10m=2 [21:53:00..22:03:00]: seq 2@22:01:00, seq 3@22:02:00; f.card_cnt_5m=2 [21:58:00..22:03:00]: seq 2@22:01:00, seq 3@22:02:00; f.card_count_10m=2 [21:53:00..22:03:00]: seq 2@22:01:00, seq 3@22:02:00; f.card_txn_15m=2 [21:48:00..22:03:00]: seq 2@22:01:00, seq 3@22:02:00; f.card_30m=2 [21:33:00..22:03:00]: seq 2@22:01:00, seq 3@22:02:00; f.card_max_30m=80 [21:33:00..22:03:00]: seq 2@22:01:00, seq 3@22:02:00; f.card_max_120m=100 [20:03:00..22:03:00]: seq 2@22:01:00, seq 3@22:02:00, current; f.agents_90m=0 [20:33:00..22:03:00]: none; f.cash_count_60m=0 [21:03:00..22:03:00]: none; f.cashouts_10m=0 [21:53:00..22:03:00]: none; f.cash_max_45m=null [21:18:00..22:03:00]: none; f.bills_20m=0 [21:43:00..22:03:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 5,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:04:00+06:00",
+      "received_at": "2026-12-10T22:04:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 900,
+      "card_id": "K-122",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "POS"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 398870,
+      "facts": {
+       "f.small_card_10m": 0,
+       "f.card_cnt_5m": 0,
+       "f.card_count_10m": 0,
+       "f.card_txn_15m": 0,
+       "f.card_30m": 0,
+       "f.card_max_30m": null,
+       "f.card_max_120m": 900,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "APPROVE (default); facts: f.small_card_10m=0, f.card_cnt_5m=0, f.card_count_10m=0, f.card_txn_15m=0, f.card_30m=0, f.card_max_30m=null, f.card_max_120m=900, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 399770 - 900 = 398870. f.small_card_10m=0 [21:54:00..22:04:00]: none; f.card_cnt_5m=0 [21:59:00..22:04:00]: none; f.card_count_10m=0 [21:54:00..22:04:00]: none; f.card_txn_15m=0 [21:49:00..22:04:00]: none; f.card_30m=0 [21:34:00..22:04:00]: none; f.card_max_30m=null [21:34:00..22:04:00]: none; f.card_max_120m=900 [20:04:00..22:04:00]: current; f.agents_90m=0 [20:34:00..22:04:00]: none; f.cash_count_60m=0 [21:04:00..22:04:00]: none; f.cashouts_10m=0 [21:54:00..22:04:00]: none; f.cash_max_45m=null [21:19:00..22:04:00]: none; f.bills_20m=0 [21:44:00..22:04:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 6,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:05:00+06:00",
+      "received_at": "2026-12-10T22:05:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 60,
+      "card_id": "K-121",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "CARD_TESTING"
+      ],
+      "matched_rules": [
+       "R-CD-1"
+      ],
+      "actions": [],
+      "balance_after": 398810,
+      "facts": {
+       "f.small_card_10m": 3,
+       "f.card_cnt_5m": 3,
+       "f.card_count_10m": 3,
+       "f.card_txn_15m": 3,
+       "f.card_30m": 3,
+       "f.card_max_30m": 100,
+       "f.card_max_120m": 100,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "HOLD by R-CD-1; facts: f.small_card_10m=3, f.card_cnt_5m=3, f.card_count_10m=3, f.card_txn_15m=3, f.card_30m=3, f.card_max_30m=100, f.card_max_120m=100, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "matched R-CD-1; HOLD; balance 398870 - 60 = 398810. f.small_card_10m=3 [21:55:00..22:05:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00; f.card_cnt_5m=3 [22:00:00..22:05:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00; f.card_count_10m=3 [21:55:00..22:05:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00; f.card_txn_15m=3 [21:50:00..22:05:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00; f.card_30m=3 [21:35:00..22:05:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00; f.card_max_30m=100 [21:35:00..22:05:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00; f.card_max_120m=100 [20:05:00..22:05:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, current; f.agents_90m=0 [20:35:00..22:05:00]: none; f.cash_count_60m=0 [21:05:00..22:05:00]: none; f.cashouts_10m=0 [21:55:00..22:05:00]: none; f.cash_max_45m=null [21:20:00..22:05:00]: none; f.bills_20m=0 [21:45:00..22:05:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 7,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:06:00+06:00",
+      "received_at": "2026-12-10T22:06:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 7000,
+      "card_id": "K-121",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "CARD_TESTING",
+       "ACCOUNT_TAKEOVER"
+      ],
+      "matched_rules": [
+       "R-CD-1",
+       "R-CD-2"
+      ],
+      "actions": [],
+      "balance_after": 398810,
+      "facts": {
+       "f.small_card_10m": 4,
+       "f.card_cnt_5m": 4,
+       "f.card_count_10m": 4,
+       "f.card_txn_15m": 4,
+       "f.card_30m": 4,
+       "f.card_max_30m": 100,
+       "f.card_max_120m": 7000,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "DECLINE by R-CD-1, R-CD-2; facts: f.small_card_10m=4, f.card_cnt_5m=4, f.card_count_10m=4, f.card_txn_15m=4, f.card_30m=4, f.card_max_30m=100, f.card_max_120m=7000, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "matched R-CD-1, R-CD-2; DECLINE; balance 398810 unchanged. f.small_card_10m=4 [21:56:00..22:06:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00; f.card_cnt_5m=4 [22:01:00..22:06:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00; f.card_count_10m=4 [21:56:00..22:06:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00; f.card_txn_15m=4 [21:51:00..22:06:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00; f.card_30m=4 [21:36:00..22:06:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00; f.card_max_30m=100 [21:36:00..22:06:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00; f.card_max_120m=7000 [20:06:00..22:06:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00, current; f.agents_90m=0 [20:36:00..22:06:00]: none; f.cash_count_60m=0 [21:06:00..22:06:00]: none; f.cashouts_10m=0 [21:56:00..22:06:00]: none; f.cash_max_45m=null [21:21:00..22:06:00]: none; f.bills_20m=0 [21:46:00..22:06:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 8,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:07:00+06:00",
+      "received_at": "2026-12-10T22:07:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 25000,
+      "card_id": "K-122",
+      "merchant": {
+       "id": "M-44",
+       "category": "ELECTRONICS",
+       "country": "SG"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "ACCOUNT_TAKEOVER"
+      ],
+      "matched_rules": [
+       "R-CD-2"
+      ],
+      "actions": [],
+      "balance_after": 398810,
+      "facts": {
+       "f.small_card_10m": 0,
+       "f.card_cnt_5m": 1,
+       "f.card_count_10m": 1,
+       "f.card_txn_15m": 1,
+       "f.card_30m": 1,
+       "f.card_max_30m": 900,
+       "f.card_max_120m": 25000,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "DECLINE by R-CD-2; facts: f.small_card_10m=0, f.card_cnt_5m=1, f.card_count_10m=1, f.card_txn_15m=1, f.card_30m=1, f.card_max_30m=900, f.card_max_120m=25000, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "matched R-CD-2; DECLINE; balance 398810 unchanged. f.small_card_10m=0 [21:57:00..22:07:00]: none; f.card_cnt_5m=1 [22:02:00..22:07:00]: seq 5@22:04:00; f.card_count_10m=1 [21:57:00..22:07:00]: seq 5@22:04:00; f.card_txn_15m=1 [21:52:00..22:07:00]: seq 5@22:04:00; f.card_30m=1 [21:37:00..22:07:00]: seq 5@22:04:00; f.card_max_30m=900 [21:37:00..22:07:00]: seq 5@22:04:00; f.card_max_120m=25000 [20:07:00..22:07:00]: seq 5@22:04:00, current; f.agents_90m=0 [20:37:00..22:07:00]: none; f.cash_count_60m=0 [21:07:00..22:07:00]: none; f.cashouts_10m=0 [21:57:00..22:07:00]: none; f.cash_max_45m=null [21:22:00..22:07:00]: none; f.bills_20m=0 [21:47:00..22:07:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 9,
+      "type": "CARD_TXN",
+      "ts": "2026-12-10T22:40:00+06:00",
+      "received_at": "2026-12-10T22:40:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 1200,
+      "card_id": "K-121",
+      "merchant": {
+       "id": "M-11",
+       "category": "GROCERY",
+       "country": "BD"
+      },
+      "entry_mode": "ONLINE"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 397610,
+      "facts": {
+       "f.small_card_10m": 0,
+       "f.card_cnt_5m": 0,
+       "f.card_count_10m": 0,
+       "f.card_txn_15m": 0,
+       "f.card_30m": 0,
+       "f.card_max_30m": null,
+       "f.card_max_120m": 7000,
+       "f.agents_90m": 0,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "APPROVE (default); facts: f.small_card_10m=0, f.card_cnt_5m=0, f.card_count_10m=0, f.card_txn_15m=0, f.card_30m=0, f.card_max_30m=null, f.card_max_120m=7000, f.agents_90m=0, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 398810 - 1200 = 397610. f.small_card_10m=0 [22:30:00..22:40:00]: none; f.card_cnt_5m=0 [22:35:00..22:40:00]: none; f.card_count_10m=0 [22:30:00..22:40:00]: none; f.card_txn_15m=0 [22:25:00..22:40:00]: none; f.card_30m=0 [22:10:00..22:40:00]: none; f.card_max_30m=null [22:10:00..22:40:00]: none; f.card_max_120m=7000 [20:40:00..22:40:00]: seq 2@22:01:00, seq 3@22:02:00, seq 4@22:03:00, seq 6@22:05:00, seq 7@22:06:00, current; f.agents_90m=0 [21:10:00..22:40:00]: none; f.cash_count_60m=0 [21:40:00..22:40:00]: none; f.cashouts_10m=0 [22:30:00..22:40:00]: none; f.cash_max_45m=null [21:55:00..22:40:00]: none; f.bills_20m=0 [22:20:00..22:40:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 10,
+      "type": "MFS_CASHOUT",
+      "ts": "2026-12-10T22:45:00+06:00",
+      "received_at": "2026-12-10T22:45:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 22000,
+      "agent_id": "AG-1",
+      "geo": "Sylhet"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 375610,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 1,
+       "f.cash_count_60m": 0,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": null,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": true
+      },
+      "explanation": "APPROVE (default); facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=1, f.cash_count_60m=0, f.cashouts_10m=0, f.cash_max_45m=null, f.bills_20m=0, txn.geo_is_home=true."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 397610 - 22000 = 375610. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=1 [21:15:00..22:45:00]: current; f.cash_count_60m=0 [21:45:00..22:45:00]: none; f.cashouts_10m=0 [22:35:00..22:45:00]: none; f.cash_max_45m=null [22:00:00..22:45:00]: none; f.bills_20m=0 [22:25:00..22:45:00]: none; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 11,
+      "type": "MFS_CASHOUT",
+      "ts": "2026-12-10T22:50:00+06:00",
+      "received_at": "2026-12-10T22:50:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 3000,
+      "agent_id": "AG-2",
+      "geo": "Dhaka"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY",
+       "DORMANT_REACTIVATION"
+      ],
+      "matched_rules": [
+       "R-CD-3",
+       "R-CD-4"
+      ],
+      "actions": [],
+      "balance_after": 372610,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 2,
+       "f.cash_count_60m": 1,
+       "f.cashouts_10m": 1,
+       "f.cash_max_45m": 22000,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": false
+      },
+      "explanation": "HOLD by R-CD-3, R-CD-4; facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=2, f.cash_count_60m=1, f.cashouts_10m=1, f.cash_max_45m=22000, f.bills_20m=0, txn.geo_is_home=false."
+     },
+     "note": "matched R-CD-3, R-CD-4; HOLD; balance 375610 - 3000 = 372610. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=2 [21:20:00..22:50:00]: seq 10@22:45:00, current; f.cash_count_60m=1 [21:50:00..22:50:00]: seq 10@22:45:00; f.cashouts_10m=1 [22:40:00..22:50:00]: seq 10@22:45:00; f.cash_max_45m=22000 [22:05:00..22:50:00]: seq 10@22:45:00; f.bills_20m=0 [22:30:00..22:50:00]: none; txn.geo_is_home=false"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 12,
+      "type": "BILL_PAY",
+      "ts": "2026-12-10T22:52:00+06:00",
+      "received_at": "2026-12-10T22:52:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 1500,
+      "biller_category": "ELECTRICITY"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-CD-3"
+      ],
+      "actions": [],
+      "balance_after": 371110,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 2,
+       "f.cash_count_60m": 2,
+       "f.cashouts_10m": 2,
+       "f.cash_max_45m": 22000,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": null
+      },
+      "explanation": "HOLD by R-CD-3; facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=2, f.cash_count_60m=2, f.cashouts_10m=2, f.cash_max_45m=22000, f.bills_20m=0, txn.geo_is_home=null."
+     },
+     "note": "matched R-CD-3; HOLD; balance 372610 - 1500 = 371110. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=2 [21:22:00..22:52:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_count_60m=2 [21:52:00..22:52:00]: seq 10@22:45:00, seq 11@22:50:00; f.cashouts_10m=2 [22:42:00..22:52:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_max_45m=22000 [22:07:00..22:52:00]: seq 10@22:45:00, seq 11@22:50:00; f.bills_20m=0 [22:32:00..22:52:00]: none; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 13,
+      "type": "BILL_PAY",
+      "ts": "2026-12-10T22:53:00+06:00",
+      "received_at": "2026-12-10T22:53:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 900,
+      "biller_category": "GAS"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-CD-3"
+      ],
+      "actions": [],
+      "balance_after": 370210,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 2,
+       "f.cash_count_60m": 2,
+       "f.cashouts_10m": 2,
+       "f.cash_max_45m": 22000,
+       "f.bills_20m": 1,
+       "txn.geo_is_home": null
+      },
+      "explanation": "HOLD by R-CD-3; facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=2, f.cash_count_60m=2, f.cashouts_10m=2, f.cash_max_45m=22000, f.bills_20m=1, txn.geo_is_home=null."
+     },
+     "note": "matched R-CD-3; HOLD; balance 371110 - 900 = 370210. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=2 [21:23:00..22:53:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_count_60m=2 [21:53:00..22:53:00]: seq 10@22:45:00, seq 11@22:50:00; f.cashouts_10m=2 [22:43:00..22:53:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_max_45m=22000 [22:08:00..22:53:00]: seq 10@22:45:00, seq 11@22:50:00; f.bills_20m=1 [22:33:00..22:53:00]: seq 12@22:52:00; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 14,
+      "type": "BILL_PAY",
+      "ts": "2026-12-10T22:54:00+06:00",
+      "received_at": "2026-12-10T22:54:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 700,
+      "biller_category": "WATER"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-CD-3"
+      ],
+      "actions": [],
+      "balance_after": 369510,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 2,
+       "f.cash_count_60m": 2,
+       "f.cashouts_10m": 2,
+       "f.cash_max_45m": 22000,
+       "f.bills_20m": 2,
+       "txn.geo_is_home": null
+      },
+      "explanation": "HOLD by R-CD-3; facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=2, f.cash_count_60m=2, f.cashouts_10m=2, f.cash_max_45m=22000, f.bills_20m=2, txn.geo_is_home=null."
+     },
+     "note": "matched R-CD-3; HOLD; balance 370210 - 700 = 369510. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=2 [21:24:00..22:54:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_count_60m=2 [21:54:00..22:54:00]: seq 10@22:45:00, seq 11@22:50:00; f.cashouts_10m=2 [22:44:00..22:54:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_max_45m=22000 [22:09:00..22:54:00]: seq 10@22:45:00, seq 11@22:50:00; f.bills_20m=2 [22:34:00..22:54:00]: seq 12@22:52:00, seq 13@22:53:00; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 15,
+      "type": "BILL_PAY",
+      "ts": "2026-12-10T22:55:00+06:00",
+      "received_at": "2026-12-10T22:55:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 400,
+      "biller_category": "INTERNET"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-CD-3"
+      ],
+      "actions": [],
+      "balance_after": 369110,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 2,
+       "f.cash_count_60m": 2,
+       "f.cashouts_10m": 2,
+       "f.cash_max_45m": 22000,
+       "f.bills_20m": 3,
+       "txn.geo_is_home": null
+      },
+      "explanation": "HOLD by R-CD-3; facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=2, f.cash_count_60m=2, f.cashouts_10m=2, f.cash_max_45m=22000, f.bills_20m=3, txn.geo_is_home=null."
+     },
+     "note": "matched R-CD-3; HOLD; balance 369510 - 400 = 369110. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=2 [21:25:00..22:55:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_count_60m=2 [21:55:00..22:55:00]: seq 10@22:45:00, seq 11@22:50:00; f.cashouts_10m=2 [22:45:00..22:55:00]: seq 10@22:45:00, seq 11@22:50:00; f.cash_max_45m=22000 [22:10:00..22:55:00]: seq 10@22:45:00, seq 11@22:50:00; f.bills_20m=3 [22:35:00..22:55:00]: seq 12@22:52:00, seq 13@22:53:00, seq 14@22:54:00; txn.geo_is_home=null"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 16,
+      "type": "MFS_CASHOUT",
+      "ts": "2026-12-10T22:58:00+06:00",
+      "received_at": "2026-12-10T22:58:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 2000,
+      "agent_id": "AG-3",
+      "geo": "Sylhet"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-CD-3"
+      ],
+      "actions": [],
+      "balance_after": 367110,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 3,
+       "f.cash_count_60m": 2,
+       "f.cashouts_10m": 1,
+       "f.cash_max_45m": 22000,
+       "f.bills_20m": 4,
+       "txn.geo_is_home": true
+      },
+      "explanation": "HOLD by R-CD-3; facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=3, f.cash_count_60m=2, f.cashouts_10m=1, f.cash_max_45m=22000, f.bills_20m=4, txn.geo_is_home=true."
+     },
+     "note": "matched R-CD-3; HOLD; balance 369110 - 2000 = 367110. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=3 [21:28:00..22:58:00]: seq 10@22:45:00, seq 11@22:50:00, current; f.cash_count_60m=2 [21:58:00..22:58:00]: seq 10@22:45:00, seq 11@22:50:00; f.cashouts_10m=1 [22:48:00..22:58:00]: seq 11@22:50:00; f.cash_max_45m=22000 [22:13:00..22:58:00]: seq 10@22:45:00, seq 11@22:50:00; f.bills_20m=4 [22:38:00..22:58:00]: seq 12@22:52:00, seq 13@22:53:00, seq 14@22:54:00, seq 15@22:55:00; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 17,
+      "type": "MFS_CASHOUT",
+      "ts": "2026-12-10T23:31:00+06:00",
+      "received_at": "2026-12-10T23:31:01+06:00",
+      "customer": {
+       "id": "C-121",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 60000,
+       "home_geo": "Sylhet",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-121",
+      "amount": 1000,
+      "agent_id": "AG-1",
+      "geo": "Sylhet"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-CD-3"
+      ],
+      "actions": [],
+      "balance_after": 366110,
+      "facts": {
+       "f.small_card_10m": null,
+       "f.card_cnt_5m": null,
+       "f.card_count_10m": null,
+       "f.card_txn_15m": null,
+       "f.card_30m": null,
+       "f.card_max_30m": null,
+       "f.card_max_120m": null,
+       "f.agents_90m": 3,
+       "f.cash_count_60m": 3,
+       "f.cashouts_10m": 0,
+       "f.cash_max_45m": 3000,
+       "f.bills_20m": 0,
+       "txn.geo_is_home": true
+      },
+      "explanation": "HOLD by R-CD-3; facts: f.small_card_10m=null, f.card_cnt_5m=null, f.card_count_10m=null, f.card_txn_15m=null, f.card_30m=null, f.card_max_30m=null, f.card_max_120m=null, f.agents_90m=3, f.cash_count_60m=3, f.cashouts_10m=0, f.cash_max_45m=3000, f.bills_20m=0, txn.geo_is_home=true."
+     },
+     "note": "matched R-CD-3; HOLD; balance 367110 - 1000 = 366110. f.small_card_10m=null current event has no card key; f.card_cnt_5m=null current event has no card key; f.card_count_10m=null current event has no card key; f.card_txn_15m=null current event has no card key; f.card_30m=null current event has no card key; f.card_max_30m=null current event has no card key; f.card_max_120m=null current event has no card key; f.agents_90m=3 [22:01:00..23:31:00]: seq 10@22:45:00, seq 11@22:50:00, seq 16@22:58:00, current; f.cash_count_60m=3 [22:31:00..23:31:00]: seq 10@22:45:00, seq 11@22:50:00, seq 16@22:58:00; f.cashouts_10m=0 [23:21:00..23:31:00]: none; f.cash_max_45m=3000 [22:46:00..23:31:00]: seq 11@22:50:00, seq 16@22:58:00; f.bills_20m=0 [23:11:00..23:31:00]: none; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T12",
+      "seq": 18,
+      "type": "SESSION_END",
+      "ts": "2026-12-10T23:45:00+06:00",
+      "received_at": "2026-12-10T23:45:00+06:00"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_END: ACK, stored in history"
+    }
+   ]
+  },
+  {
+   "night": "T13-payee-builtins",
+   "covers": [
+    "f.senders_15m, f.cp_senders_30m, f.senders_to_cp_60m (current counts) vs f.payers_60m (current not counted): four A- accounts paying payee X-1300",
+    "f.out_new_sum_90m (only transfers with first_seen null), f.last_memo (TRANSFER only), f.last_out_memo (transfer or MFS cash-out; null memo -> null)",
+    "account.balance (before this event, after holds), txn.hour after midnight = 0, txn.geo_is_home, txn.amount_pct_of_monthly_avg (floor; avg_monthly_out 0 divides by 1)",
+    "counterparty.is_new, counterparty.first_seen_days (Dhaka calendar days, across midnight), counterparty.mins_since_beneficiary_add (null when never added), counterparty.confirmed_fraud false by default and true after a FRAUD verdict on a transfer to that payee",
+    "transfer-only facts are null on MFS cash-outs"
+   ],
+   "path": "main",
+   "lost": [],
+   "waves": [],
+   "rules_compiled": {
+    "R-1": [
+     {
+      "id": "R-PY-1",
+      "when": {
+       "any": [
+        {
+         "fact": "f.senders_15m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.cp_senders_30m",
+         "op": "gte",
+         "value": 3
+        },
+        {
+         "fact": "f.senders_to_cp_60m",
+         "op": "gte",
+         "value": 4
+        },
+        {
+         "fact": "f.payers_60m",
+         "op": "gte",
+         "value": 3
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "MULE_ACTIVITY",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-PY-2",
+      "when": {
+       "all": [
+        {
+         "fact": "f.out_new_sum_90m",
+         "op": "gte",
+         "value": 30000
+        },
+        {
+         "any": [
+          {
+           "fact": "f.last_memo",
+           "op": "contains_any",
+           "value": [
+            "invest"
+           ]
+          },
+          {
+           "fact": "f.last_out_memo",
+           "op": "contains_any",
+           "value": [
+            "lottery"
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "then": {
+       "decision": "DECLINE",
+       "reason": "SOCIAL_ENGINEERING_SCAM",
+       "freeze": false
+      },
+      "stop": true
+     },
+     {
+      "id": "R-PY-3",
+      "when": {
+       "any": [
+        {
+         "fact": "txn.amount_pct_of_monthly_avg",
+         "op": "gte",
+         "value": 500
+        },
+        {
+         "fact": "counterparty.mins_since_beneficiary_add",
+         "op": "lte",
+         "value": 10
+        },
+        {
+         "fact": "counterparty.confirmed_fraud",
+         "op": "eq",
+         "value": true
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "ACCOUNT_TAKEOVER",
+       "freeze": false
+      },
+      "stop": false
+     },
+     {
+      "id": "R-PY-4",
+      "when": {
+       "all": [
+        {
+         "fact": "account.balance",
+         "op": "gte",
+         "value": 1000
+        },
+        {
+         "fact": "txn.hour",
+         "op": "lte",
+         "value": 1
+        },
+        {
+         "any": [
+          {
+           "fact": "counterparty.first_seen_days",
+           "op": "lte",
+           "value": 1
+          },
+          {
+           "fact": "counterparty.is_new",
+           "op": "eq",
+           "value": true
+          }
+         ]
+        },
+        {
+         "fact": "txn.geo_is_home",
+         "op": "eq",
+         "value": false
+        }
+       ]
+      },
+      "then": {
+       "decision": "HOLD",
+       "reason": "DORMANT_REACTIVATION",
+       "freeze": false
+      },
+      "stop": false
+     }
+    ]
+   },
+   "deliveries": [
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 1,
+      "type": "SESSION_START",
+      "ts": "2026-12-10T23:00:00+06:00",
+      "received_at": "2026-12-10T23:00:00+06:00",
+      "config": {
+       "night_start": "2026-12-10T22:00:00+06:00",
+       "night_end": "2026-12-11T04:00:00+06:00",
+       "hold_capacity_per_hour": 10,
+       "gap_timeout_ms": 1500,
+       "accounts": [
+        {
+         "account_id": "A-131",
+         "customer_id": "C-131",
+         "balance": 200000
+        },
+        {
+         "account_id": "A-132",
+         "customer_id": "C-132",
+         "balance": 300000
+        },
+        {
+         "account_id": "A-133",
+         "customer_id": "C-133",
+         "balance": 150000
+        },
+        {
+         "account_id": "A-134",
+         "customer_id": "C-134",
+         "balance": 40000
+        }
+       ],
+       "rules": {
+        "version": "R-1",
+        "default": {
+         "decision": "APPROVE",
+         "reason": "NONE"
+        },
+        "rules": [
+         {
+          "id": "R-PY-1",
+          "priority": 10,
+          "enabled": true,
+          "text": "Hold it for the analysts as mule activity, and keep checking the rest, when any one of these is true: 3 or more different accounts sent transfers to this payee in the 15 minutes before this one, counting this one; 3 or more different accounts sent transfers to this payee in the 30 minutes before this one, counting this one; 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, counting this one; 3 or more different accounts sent transfers to this payee in the 60 minutes before this one, not counting this one."
+         },
+         {
+          "id": "R-PY-2",
+          "priority": 20,
+          "enabled": true,
+          "text": "Decline it as a social engineering scam and don't check any further rules when both the total amount of the account's earlier transfers to payees it had never paid before in the 90 minutes before this one is 30000 Taka or more, and either the memo of the account's latest earlier transfer contains any of these, ignoring case: \"invest\", or the memo of the account's latest earlier transfer or MFS cash-out contains any of these, ignoring case: \"lottery\"."
+         },
+         {
+          "id": "R-PY-3",
+          "priority": 30,
+          "enabled": true,
+          "text": "If any one of these is true: the amount is 500 percent or more of the customer's average monthly outgoing amount; the customer added this payee as a beneficiary 10 minutes ago or less; the payee has been confirmed as a fraudster by the bank's analysts, then hold it for the analysts as an account takeover, and keep checking the rest."
+         },
+         {
+          "id": "R-PY-4",
+          "priority": 40,
+          "enabled": true,
+          "text": "Hold it as a dormant reactivation, and keep checking the rest, when all of these are true: what the customer could still spend from the account is 1000 Taka or more; the hour on a Dhaka clock is 1 or less; either the customer first paid this payee 1 day ago or less, or it's a transfer to a payee they have never paid before; whether it was made in the customer's home city or district is false."
+         }
+        ]
+       }
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_START: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 2,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:05:00+06:00",
+      "received_at": "2026-12-10T23:05:01+06:00",
+      "customer": {
+       "id": "C-131",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 20000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-131",
+      "amount": 5000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1300",
+       "bank": "Eastern Bank",
+       "name": "Quick Cash Point",
+       "first_seen": null
+      },
+      "memo": "Investment return"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 195000,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 1,
+       "f.senders_to_cp_60m": 1,
+       "f.payers_60m": 0,
+       "f.out_new_sum_90m": 0,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 25,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 200000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": null,
+       "counterparty.is_new": true,
+       "txn.geo_is_home": true
+      },
+      "explanation": "APPROVE (default); facts: f.senders_15m=1, f.cp_senders_30m=1, f.senders_to_cp_60m=1, f.payers_60m=0, f.out_new_sum_90m=0, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=25, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=200000, txn.hour=23, counterparty.first_seen_days=null, counterparty.is_new=true, txn.geo_is_home=true."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 200000 - 5000 = 195000. f.senders_15m=1 [22:50:00..23:05:00]: current; f.cp_senders_30m=1 [22:35:00..23:05:00]: current; f.senders_to_cp_60m=1 [22:05:00..23:05:00]: current; f.payers_60m=0 [22:05:00..23:05:00]: none; f.out_new_sum_90m=0 [21:35:00..23:05:00]: none; f.last_memo=null none earlier; f.last_out_memo=null none earlier; txn.amount_pct_of_monthly_avg=25; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=200000; txn.hour=23; counterparty.first_seen_days=null; counterparty.is_new=true; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 3,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:12:00+06:00",
+      "received_at": "2026-12-10T23:12:01+06:00",
+      "customer": {
+       "id": "C-132",
+       "segment": "BUSINESS",
+       "age_band": "36-45",
+       "avg_monthly_out": 90000,
+       "home_geo": "Bogura",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-132",
+      "amount": 6000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Dhaka",
+      "counterparty": {
+       "account_id": "X-1300",
+       "bank": "Eastern Bank",
+       "name": "Quick Cash Point",
+       "first_seen": null
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 294000,
+      "facts": {
+       "f.senders_15m": 2,
+       "f.cp_senders_30m": 2,
+       "f.senders_to_cp_60m": 2,
+       "f.payers_60m": 1,
+       "f.out_new_sum_90m": 0,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 6,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 300000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": null,
+       "counterparty.is_new": true,
+       "txn.geo_is_home": false
+      },
+      "explanation": "APPROVE (default); facts: f.senders_15m=2, f.cp_senders_30m=2, f.senders_to_cp_60m=2, f.payers_60m=1, f.out_new_sum_90m=0, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=6, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=300000, txn.hour=23, counterparty.first_seen_days=null, counterparty.is_new=true, txn.geo_is_home=false."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 300000 - 6000 = 294000. f.senders_15m=2 [22:57:00..23:12:00]: seq 2@23:05:00, current; f.cp_senders_30m=2 [22:42:00..23:12:00]: seq 2@23:05:00, current; f.senders_to_cp_60m=2 [22:12:00..23:12:00]: seq 2@23:05:00, current; f.payers_60m=1 [22:12:00..23:12:00]: seq 2@23:05:00; f.out_new_sum_90m=0 [21:42:00..23:12:00]: none; f.last_memo=null none earlier; f.last_out_memo=null none earlier; txn.amount_pct_of_monthly_avg=6; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=300000; txn.hour=23; counterparty.first_seen_days=null; counterparty.is_new=true; txn.geo_is_home=false"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 4,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:20:00+06:00",
+      "received_at": "2026-12-10T23:20:01+06:00",
+      "customer": {
+       "id": "C-133",
+       "segment": "ELDERLY",
+       "age_band": "60+",
+       "avg_monthly_out": 15000,
+       "home_geo": "Natore",
+       "account_age_days": 1200,
+       "last_active_days": 400
+      },
+      "account_id": "A-133",
+      "amount": 7000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Natore",
+      "counterparty": {
+       "account_id": "X-1300",
+       "bank": "Eastern Bank",
+       "name": "Quick Cash Point",
+       "first_seen": null
+      },
+      "memo": null
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY"
+      ],
+      "matched_rules": [
+       "R-PY-1"
+      ],
+      "actions": [],
+      "balance_after": 143000,
+      "facts": {
+       "f.senders_15m": 3,
+       "f.cp_senders_30m": 3,
+       "f.senders_to_cp_60m": 3,
+       "f.payers_60m": 2,
+       "f.out_new_sum_90m": 0,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 46,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 150000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": null,
+       "counterparty.is_new": true,
+       "txn.geo_is_home": true
+      },
+      "explanation": "HOLD by R-PY-1; facts: f.senders_15m=3, f.cp_senders_30m=3, f.senders_to_cp_60m=3, f.payers_60m=2, f.out_new_sum_90m=0, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=46, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=150000, txn.hour=23, counterparty.first_seen_days=null, counterparty.is_new=true, txn.geo_is_home=true."
+     },
+     "note": "matched R-PY-1; HOLD; balance 150000 - 7000 = 143000. f.senders_15m=3 [23:05:00..23:20:00]: seq 2@23:05:00, seq 3@23:12:00, current; f.cp_senders_30m=3 [22:50:00..23:20:00]: seq 2@23:05:00, seq 3@23:12:00, current; f.senders_to_cp_60m=3 [22:20:00..23:20:00]: seq 2@23:05:00, seq 3@23:12:00, current; f.payers_60m=2 [22:20:00..23:20:00]: seq 2@23:05:00, seq 3@23:12:00; f.out_new_sum_90m=0 [21:50:00..23:20:00]: none; f.last_memo=null none earlier; f.last_out_memo=null none earlier; txn.amount_pct_of_monthly_avg=46; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=150000; txn.hour=23; counterparty.first_seen_days=null; counterparty.is_new=true; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 5,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:34:59+06:00",
+      "received_at": "2026-12-10T23:35:00+06:00",
+      "customer": {
+       "id": "C-131",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 20000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-131",
+      "amount": 30000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1301",
+       "bank": "Eastern Bank",
+       "name": "Gold Invest BD",
+       "first_seen": null
+      },
+      "memo": "invest plan"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 165000,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 1,
+       "f.senders_to_cp_60m": 1,
+       "f.payers_60m": 0,
+       "f.out_new_sum_90m": 5000,
+       "f.last_memo": "Investment return",
+       "f.last_out_memo": "Investment return",
+       "txn.amount_pct_of_monthly_avg": 150,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 195000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": null,
+       "counterparty.is_new": true,
+       "txn.geo_is_home": true
+      },
+      "explanation": "APPROVE (default); facts: f.senders_15m=1, f.cp_senders_30m=1, f.senders_to_cp_60m=1, f.payers_60m=0, f.out_new_sum_90m=5000, f.last_memo=Investment return, f.last_out_memo=Investment return, txn.amount_pct_of_monthly_avg=150, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=195000, txn.hour=23, counterparty.first_seen_days=null, counterparty.is_new=true, txn.geo_is_home=true."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 195000 - 30000 = 165000. f.senders_15m=1 [23:19:59..23:34:59]: current; f.cp_senders_30m=1 [23:04:59..23:34:59]: current; f.senders_to_cp_60m=1 [22:34:59..23:34:59]: current; f.payers_60m=0 [22:34:59..23:34:59]: none; f.out_new_sum_90m=5000 [22:04:59..23:34:59]: seq 2@23:05:00; f.last_memo=Investment return latest seq 2@23:05:00; f.last_out_memo=Investment return latest seq 2@23:05:00; txn.amount_pct_of_monthly_avg=150; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=195000; txn.hour=23; counterparty.first_seen_days=null; counterparty.is_new=true; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 6,
+      "type": "BENEFICIARY_ADD",
+      "ts": "2026-12-10T23:40:00+06:00",
+      "received_at": "2026-12-10T23:40:01+06:00",
+      "customer": {
+       "id": "C-132",
+       "segment": "BUSINESS",
+       "age_band": "36-45",
+       "avg_monthly_out": 90000,
+       "home_geo": "Bogura",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "beneficiary": {
+       "account_id": "X-1302",
+       "bank": "City Bank",
+       "name": "Shahid Motors"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "BENEFICIARY_ADD: ACK, stored in history"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 7,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:45:00+06:00",
+      "received_at": "2026-12-10T23:45:01+06:00",
+      "customer": {
+       "id": "C-134",
+       "segment": "GENERAL",
+       "age_band": "18-25",
+       "avg_monthly_out": 0,
+       "home_geo": "Pabna",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-134",
+      "amount": 4000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Pabna",
+      "counterparty": {
+       "account_id": "X-1300",
+       "bank": "Eastern Bank",
+       "name": "Quick Cash Point",
+       "first_seen": null
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY",
+       "ACCOUNT_TAKEOVER"
+      ],
+      "matched_rules": [
+       "R-PY-1",
+       "R-PY-3"
+      ],
+      "actions": [],
+      "balance_after": 36000,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 2,
+       "f.senders_to_cp_60m": 4,
+       "f.payers_60m": 3,
+       "f.out_new_sum_90m": 0,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 400000,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 40000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": null,
+       "counterparty.is_new": true,
+       "txn.geo_is_home": true
+      },
+      "explanation": "HOLD by R-PY-1, R-PY-3; facts: f.senders_15m=1, f.cp_senders_30m=2, f.senders_to_cp_60m=4, f.payers_60m=3, f.out_new_sum_90m=0, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=400000, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=40000, txn.hour=23, counterparty.first_seen_days=null, counterparty.is_new=true, txn.geo_is_home=true."
+     },
+     "note": "matched R-PY-1, R-PY-3; HOLD; balance 40000 - 4000 = 36000. f.senders_15m=1 [23:30:00..23:45:00]: current; f.cp_senders_30m=2 [23:15:00..23:45:00]: seq 4@23:20:00, current; f.senders_to_cp_60m=4 [22:45:00..23:45:00]: seq 2@23:05:00, seq 3@23:12:00, seq 4@23:20:00, current; f.payers_60m=3 [22:45:00..23:45:00]: seq 2@23:05:00, seq 3@23:12:00, seq 4@23:20:00; f.out_new_sum_90m=0 [22:15:00..23:45:00]: none; f.last_memo=null none earlier; f.last_out_memo=null none earlier; txn.amount_pct_of_monthly_avg=400000; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=40000; txn.hour=23; counterparty.first_seen_days=null; counterparty.is_new=true; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 8,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:46:00+06:00",
+      "received_at": "2026-12-10T23:46:01+06:00",
+      "customer": {
+       "id": "C-131",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 20000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-131",
+      "amount": 1000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1303",
+       "bank": "Sonali Bank",
+       "name": "Rina Tailors",
+       "first_seen": "2026-12-09"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "SOCIAL_ENGINEERING_SCAM"
+      ],
+      "matched_rules": [
+       "R-PY-2"
+      ],
+      "actions": [],
+      "balance_after": 165000,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 1,
+       "f.senders_to_cp_60m": 1,
+       "f.payers_60m": 0,
+       "f.out_new_sum_90m": 35000,
+       "f.last_memo": "invest plan",
+       "f.last_out_memo": "invest plan",
+       "txn.amount_pct_of_monthly_avg": 5,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 165000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": 1,
+       "counterparty.is_new": false,
+       "txn.geo_is_home": true
+      },
+      "explanation": "DECLINE by R-PY-2; facts: f.senders_15m=1, f.cp_senders_30m=1, f.senders_to_cp_60m=1, f.payers_60m=0, f.out_new_sum_90m=35000, f.last_memo=invest plan, f.last_out_memo=invest plan, txn.amount_pct_of_monthly_avg=5, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=165000, txn.hour=23, counterparty.first_seen_days=1, counterparty.is_new=false, txn.geo_is_home=true."
+     },
+     "note": "matched R-PY-2; DECLINE; balance 165000 unchanged. f.senders_15m=1 [23:31:00..23:46:00]: current; f.cp_senders_30m=1 [23:16:00..23:46:00]: current; f.senders_to_cp_60m=1 [22:46:00..23:46:00]: current; f.payers_60m=0 [22:46:00..23:46:00]: none; f.out_new_sum_90m=35000 [22:16:00..23:46:00]: seq 2@23:05:00, seq 5@23:34:59; f.last_memo=invest plan latest seq 5@23:34:59; f.last_out_memo=invest plan latest seq 5@23:34:59; txn.amount_pct_of_monthly_avg=5; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=165000; txn.hour=23; counterparty.first_seen_days=1; counterparty.is_new=false; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 9,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:50:00+06:00",
+      "received_at": "2026-12-10T23:50:01+06:00",
+      "customer": {
+       "id": "C-132",
+       "segment": "BUSINESS",
+       "age_band": "36-45",
+       "avg_monthly_out": 90000,
+       "home_geo": "Bogura",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-132",
+      "amount": 9000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Bogura",
+      "counterparty": {
+       "account_id": "X-1302",
+       "bank": "Sonali Bank",
+       "name": "Shahid Motors",
+       "first_seen": "2026-08-20"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "ACCOUNT_TAKEOVER"
+      ],
+      "matched_rules": [
+       "R-PY-3"
+      ],
+      "actions": [],
+      "balance_after": 285000,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 1,
+       "f.senders_to_cp_60m": 1,
+       "f.payers_60m": 0,
+       "f.out_new_sum_90m": 6000,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 10,
+       "counterparty.mins_since_beneficiary_add": 10,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 294000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": 112,
+       "counterparty.is_new": false,
+       "txn.geo_is_home": true
+      },
+      "explanation": "HOLD by R-PY-3; facts: f.senders_15m=1, f.cp_senders_30m=1, f.senders_to_cp_60m=1, f.payers_60m=0, f.out_new_sum_90m=6000, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=10, counterparty.mins_since_beneficiary_add=10, counterparty.confirmed_fraud=false, account.balance=294000, txn.hour=23, counterparty.first_seen_days=112, counterparty.is_new=false, txn.geo_is_home=true."
+     },
+     "note": "matched R-PY-3; HOLD; balance 294000 - 9000 = 285000. f.senders_15m=1 [23:35:00..23:50:00]: current; f.cp_senders_30m=1 [23:20:00..23:50:00]: current; f.senders_to_cp_60m=1 [22:50:00..23:50:00]: current; f.payers_60m=0 [22:50:00..23:50:00]: none; f.out_new_sum_90m=6000 [22:20:00..23:50:00]: seq 3@23:12:00; f.last_memo=null latest seq 3@23:12:00; f.last_out_memo=null latest seq 3@23:12:00; txn.amount_pct_of_monthly_avg=10; counterparty.mins_since_beneficiary_add=10; counterparty.confirmed_fraud=false; account.balance=294000; txn.hour=23; counterparty.first_seen_days=112; counterparty.is_new=false; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 10,
+      "type": "ANALYST_VERDICT",
+      "ts": "2026-12-10T23:52:00+06:00",
+      "received_at": "2026-12-10T23:52:01+06:00",
+      "ref_seq": 4,
+      "verdict": "FRAUD"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "FRAUD releases 7000 to A-133 -> 150000; payee X-1300 confirmed fraud"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 11,
+      "type": "TRANSFER",
+      "ts": "2026-12-10T23:58:00+06:00",
+      "received_at": "2026-12-10T23:58:01+06:00",
+      "customer": {
+       "id": "C-133",
+       "segment": "ELDERLY",
+       "age_band": "60+",
+       "avg_monthly_out": 15000,
+       "home_geo": "Natore",
+       "account_age_days": 1200,
+       "last_active_days": 400
+      },
+      "account_id": "A-133",
+      "amount": 2000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Natore",
+      "counterparty": {
+       "account_id": "X-1300",
+       "bank": "Eastern Bank",
+       "name": "Quick Cash Point",
+       "first_seen": null
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "MULE_ACTIVITY",
+       "ACCOUNT_TAKEOVER"
+      ],
+      "matched_rules": [
+       "R-PY-1",
+       "R-PY-3"
+      ],
+      "actions": [],
+      "balance_after": 148000,
+      "facts": {
+       "f.senders_15m": 2,
+       "f.cp_senders_30m": 2,
+       "f.senders_to_cp_60m": 4,
+       "f.payers_60m": 4,
+       "f.out_new_sum_90m": 7000,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 13,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": true,
+       "account.balance": 150000,
+       "txn.hour": 23,
+       "counterparty.first_seen_days": null,
+       "counterparty.is_new": true,
+       "txn.geo_is_home": true
+      },
+      "explanation": "HOLD by R-PY-1, R-PY-3; facts: f.senders_15m=2, f.cp_senders_30m=2, f.senders_to_cp_60m=4, f.payers_60m=4, f.out_new_sum_90m=7000, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=13, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=true, account.balance=150000, txn.hour=23, counterparty.first_seen_days=null, counterparty.is_new=true, txn.geo_is_home=true."
+     },
+     "note": "matched R-PY-1, R-PY-3; HOLD; balance 150000 - 2000 = 148000. f.senders_15m=2 [23:43:00..23:58:00]: seq 7@23:45:00, current; f.cp_senders_30m=2 [23:28:00..23:58:00]: seq 7@23:45:00, current; f.senders_to_cp_60m=4 [22:58:00..23:58:00]: seq 2@23:05:00, seq 3@23:12:00, seq 4@23:20:00, seq 7@23:45:00, current; f.payers_60m=4 [22:58:00..23:58:00]: seq 2@23:05:00, seq 3@23:12:00, seq 4@23:20:00, seq 7@23:45:00; f.out_new_sum_90m=7000 [22:28:00..23:58:00]: seq 4@23:20:00; f.last_memo=null latest seq 4@23:20:00; f.last_out_memo=null latest seq 4@23:20:00; txn.amount_pct_of_monthly_avg=13; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=true; account.balance=150000; txn.hour=23; counterparty.first_seen_days=null; counterparty.is_new=true; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 12,
+      "type": "TRANSFER",
+      "ts": "2026-12-11T00:05:00+06:00",
+      "received_at": "2026-12-11T00:05:01+06:00",
+      "customer": {
+       "id": "C-134",
+       "segment": "GENERAL",
+       "age_band": "18-25",
+       "avg_monthly_out": 0,
+       "home_geo": "Pabna",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-134",
+      "amount": 2500,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Dhaka",
+      "counterparty": {
+       "account_id": "X-1304",
+       "bank": "Sonali Bank",
+       "name": "Night Pharmacy",
+       "first_seen": "2026-12-10"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "ACCOUNT_TAKEOVER",
+       "DORMANT_REACTIVATION"
+      ],
+      "matched_rules": [
+       "R-PY-3",
+       "R-PY-4"
+      ],
+      "actions": [],
+      "balance_after": 33500,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 1,
+       "f.senders_to_cp_60m": 1,
+       "f.payers_60m": 0,
+       "f.out_new_sum_90m": 4000,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 250000,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 36000,
+       "txn.hour": 0,
+       "counterparty.first_seen_days": 1,
+       "counterparty.is_new": false,
+       "txn.geo_is_home": false
+      },
+      "explanation": "HOLD by R-PY-3, R-PY-4; facts: f.senders_15m=1, f.cp_senders_30m=1, f.senders_to_cp_60m=1, f.payers_60m=0, f.out_new_sum_90m=4000, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=250000, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=36000, txn.hour=0, counterparty.first_seen_days=1, counterparty.is_new=false, txn.geo_is_home=false."
+     },
+     "note": "matched R-PY-3, R-PY-4; HOLD; balance 36000 - 2500 = 33500. f.senders_15m=1 [23:50:00..00:05:00]: current; f.cp_senders_30m=1 [23:35:00..00:05:00]: current; f.senders_to_cp_60m=1 [23:05:00..00:05:00]: current; f.payers_60m=0 [23:05:00..00:05:00]: none; f.out_new_sum_90m=4000 [22:35:00..00:05:00]: seq 7@23:45:00; f.last_memo=null latest seq 7@23:45:00; f.last_out_memo=null latest seq 7@23:45:00; txn.amount_pct_of_monthly_avg=250000; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=36000; txn.hour=0; counterparty.first_seen_days=1; counterparty.is_new=false; txn.geo_is_home=false"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 13,
+      "type": "MFS_CASHOUT",
+      "ts": "2026-12-11T00:10:00+06:00",
+      "received_at": "2026-12-11T00:10:01+06:00",
+      "customer": {
+       "id": "C-131",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 20000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-131",
+      "amount": 3000,
+      "agent_id": "AG-5",
+      "geo": "Rajshahi",
+      "memo": "lottery fee"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "APPROVE",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": [],
+      "balance_after": 162000,
+      "facts": {
+       "f.senders_15m": null,
+       "f.cp_senders_30m": null,
+       "f.senders_to_cp_60m": null,
+       "f.payers_60m": null,
+       "f.out_new_sum_90m": 35000,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 15,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": null,
+       "account.balance": 165000,
+       "txn.hour": 0,
+       "counterparty.first_seen_days": null,
+       "counterparty.is_new": null,
+       "txn.geo_is_home": true
+      },
+      "explanation": "APPROVE (default); facts: f.senders_15m=null, f.cp_senders_30m=null, f.senders_to_cp_60m=null, f.payers_60m=null, f.out_new_sum_90m=35000, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=15, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=null, account.balance=165000, txn.hour=0, counterparty.first_seen_days=null, counterparty.is_new=null, txn.geo_is_home=true."
+     },
+     "note": "no rule matched -> default; APPROVE; balance 165000 - 3000 = 162000. f.senders_15m=null current event has no payee key; f.cp_senders_30m=null current event has no payee key; f.senders_to_cp_60m=null current event has no payee key; f.payers_60m=null current event has no payee key; f.out_new_sum_90m=35000 [22:40:00..00:10:00]: seq 2@23:05:00, seq 5@23:34:59; f.last_memo=null latest seq 8@23:46:00; f.last_out_memo=null latest seq 8@23:46:00; txn.amount_pct_of_monthly_avg=15; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=null; account.balance=165000; txn.hour=0; counterparty.first_seen_days=null; counterparty.is_new=null; txn.geo_is_home=true"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 14,
+      "type": "TRANSFER",
+      "ts": "2026-12-11T00:15:00+06:00",
+      "received_at": "2026-12-11T00:15:01+06:00",
+      "customer": {
+       "id": "C-131",
+       "segment": "SALARIED",
+       "age_band": "26-35",
+       "avg_monthly_out": 20000,
+       "home_geo": "Rajshahi",
+       "account_age_days": 1200,
+       "last_active_days": 1
+      },
+      "account_id": "A-131",
+      "amount": 3000,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Natore",
+      "counterparty": {
+       "account_id": "X-1303",
+       "bank": "Sonali Bank",
+       "name": "Rina Tailors",
+       "first_seen": "2026-12-09"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "DECLINE",
+      "reason_codes": [
+       "SOCIAL_ENGINEERING_SCAM"
+      ],
+      "matched_rules": [
+       "R-PY-2"
+      ],
+      "actions": [],
+      "balance_after": 162000,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 1,
+       "f.senders_to_cp_60m": 1,
+       "f.payers_60m": 1,
+       "f.out_new_sum_90m": 35000,
+       "f.last_memo": null,
+       "f.last_out_memo": "lottery fee",
+       "txn.amount_pct_of_monthly_avg": 15,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 162000,
+       "txn.hour": 0,
+       "counterparty.first_seen_days": 2,
+       "counterparty.is_new": false,
+       "txn.geo_is_home": false
+      },
+      "explanation": "DECLINE by R-PY-2; facts: f.senders_15m=1, f.cp_senders_30m=1, f.senders_to_cp_60m=1, f.payers_60m=1, f.out_new_sum_90m=35000, f.last_memo=null, f.last_out_memo=lottery fee, txn.amount_pct_of_monthly_avg=15, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=162000, txn.hour=0, counterparty.first_seen_days=2, counterparty.is_new=false, txn.geo_is_home=false."
+     },
+     "note": "matched R-PY-2; DECLINE; balance 162000 unchanged. f.senders_15m=1 [00:00:00..00:15:00]: current; f.cp_senders_30m=1 [23:45:00..00:15:00]: seq 8@23:46:00, current; f.senders_to_cp_60m=1 [23:15:00..00:15:00]: seq 8@23:46:00, current; f.payers_60m=1 [23:15:00..00:15:00]: seq 8@23:46:00; f.out_new_sum_90m=35000 [22:45:00..00:15:00]: seq 2@23:05:00, seq 5@23:34:59; f.last_memo=null latest seq 8@23:46:00; f.last_out_memo=lottery fee latest seq 13@00:10:00; txn.amount_pct_of_monthly_avg=15; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=162000; txn.hour=0; counterparty.first_seen_days=2; counterparty.is_new=false; txn.geo_is_home=false"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 15,
+      "type": "TRANSFER",
+      "ts": "2026-12-11T00:30:00+06:00",
+      "received_at": "2026-12-11T00:30:01+06:00",
+      "customer": {
+       "id": "C-133",
+       "segment": "ELDERLY",
+       "age_band": "60+",
+       "avg_monthly_out": 15000,
+       "home_geo": "Natore",
+       "account_age_days": 1200,
+       "last_active_days": 400
+      },
+      "account_id": "A-133",
+      "amount": 1500,
+      "rail": "NPSB",
+      "device_id": "D-OK",
+      "geo": "Rajshahi",
+      "counterparty": {
+       "account_id": "X-1305",
+       "bank": "Sonali Bank",
+       "name": "Medicine Shop",
+       "first_seen": "2026-12-11"
+      }
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "HOLD",
+      "reason_codes": [
+       "DORMANT_REACTIVATION"
+      ],
+      "matched_rules": [
+       "R-PY-4"
+      ],
+      "actions": [],
+      "balance_after": 146500,
+      "facts": {
+       "f.senders_15m": 1,
+       "f.cp_senders_30m": 1,
+       "f.senders_to_cp_60m": 1,
+       "f.payers_60m": 0,
+       "f.out_new_sum_90m": 9000,
+       "f.last_memo": null,
+       "f.last_out_memo": null,
+       "txn.amount_pct_of_monthly_avg": 10,
+       "counterparty.mins_since_beneficiary_add": null,
+       "counterparty.confirmed_fraud": false,
+       "account.balance": 148000,
+       "txn.hour": 0,
+       "counterparty.first_seen_days": 0,
+       "counterparty.is_new": false,
+       "txn.geo_is_home": false
+      },
+      "explanation": "HOLD by R-PY-4; facts: f.senders_15m=1, f.cp_senders_30m=1, f.senders_to_cp_60m=1, f.payers_60m=0, f.out_new_sum_90m=9000, f.last_memo=null, f.last_out_memo=null, txn.amount_pct_of_monthly_avg=10, counterparty.mins_since_beneficiary_add=null, counterparty.confirmed_fraud=false, account.balance=148000, txn.hour=0, counterparty.first_seen_days=0, counterparty.is_new=false, txn.geo_is_home=false."
+     },
+     "note": "matched R-PY-4; HOLD; balance 148000 - 1500 = 146500. f.senders_15m=1 [00:15:00..00:30:00]: current; f.cp_senders_30m=1 [00:00:00..00:30:00]: current; f.senders_to_cp_60m=1 [23:30:00..00:30:00]: current; f.payers_60m=0 [23:30:00..00:30:00]: none; f.out_new_sum_90m=9000 [23:00:00..00:30:00]: seq 4@23:20:00, seq 11@23:58:00; f.last_memo=null latest seq 11@23:58:00; f.last_out_memo=null latest seq 11@23:58:00; txn.amount_pct_of_monthly_avg=10; counterparty.mins_since_beneficiary_add=null; counterparty.confirmed_fraud=false; account.balance=148000; txn.hour=0; counterparty.first_seen_days=0; counterparty.is_new=false; txn.geo_is_home=false"
+    },
+    {
+     "event": {
+      "session_id": "S-T13",
+      "seq": 16,
+      "type": "SESSION_END",
+      "ts": "2026-12-11T00:45:00+06:00",
+      "received_at": "2026-12-11T00:45:00+06:00"
+     },
+     "wave": "seq",
+     "status": 200,
+     "body": {
+      "decision": "ACK",
+      "reason_codes": [
+       "NONE"
+      ],
+      "matched_rules": [],
+      "actions": []
+     },
+     "note": "SESSION_END: ACK, stored in history"
+    }
+   ]
+  },
+  {
    "night": "T14-out-of-order",
    "covers": [
     "ooo block [5,4]: transfer arrives before the failed login it must count",
